@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"log"
-	"passfish/internal/database"
 	"passfish/internal/models"
 	"passfish/internal/stringutils"
 	"sort"
@@ -15,7 +14,7 @@ var listCmd = &cobra.Command{
 	Use:   "list",
 	Short: "Display added logins",
 	Run: func(cmd *cobra.Command, args []string) {
-		db, err := database.New(cfg.DbPath)
+		db, err := openDatabase()
 		if err != nil {
 			log.Fatal(err)
 		}

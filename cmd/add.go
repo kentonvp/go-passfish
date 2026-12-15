@@ -2,10 +2,8 @@ package cmd
 
 import (
 	"fmt"
-  "os"
 	"log"
 	"passfish/internal/clipboard"
-	"passfish/internal/database"
 	"passfish/internal/models"
 	"passfish/internal/passwords"
 
@@ -16,24 +14,16 @@ var addCmd = &cobra.Command{
 	Use:   "add",
 	Short: "Add a login",
 	Run: func(cmd *cobra.Command, args []string) {
-		db, err := database.New(cfg.DbPath)
+		db, err := openDatabase()
 		if err != nil {
 			log.Fatal(err)
 		}
 		defer db.Close()
 
-    // Lookup passphrase first
-    passphrase, found := os.LookupEnv("PASSFISH_PASSPHRASE")
-    if !found {
-      passphrase, err = readPasswordInput("Enter the passphrase: ")
-      if err != nil {
-        log.Fatal(err)
-      }
-    }
-
-    if !db.VerifyPassphrase(passphrase) {
-      log.Fatal("❌ Incorrect passphrase.")
-    }
+		passphrase, err := readVerifiedPassphrase(db)
+		if err != nil {
+			log.Fatal(err)
+		}
 
 		login, err := cmd.Flags().GetString("login")
 		if err != nil {

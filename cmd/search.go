@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"passfish/internal/database"
 	"passfish/internal/stringutils"
 	"strings"
 	"time"
@@ -21,7 +20,7 @@ var searchCmd = &cobra.Command{
 			os.Exit(0)
 		}
 
-		db, err := database.New(cfg.DbPath)
+		db, err := openDatabase()
 		if err != nil {
 			log.Fatal(err)
 		}

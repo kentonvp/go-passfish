@@ -22,6 +22,11 @@ func New(dbPath string) (*Db, error) {
 		Conn: dbConn,
 	}
 
+	if err := db.CreateTables(); err != nil {
+		dbConn.Close()
+		return nil, err
+	}
+
 	return &db, nil
 }
 
@@ -31,13 +36,13 @@ func (db *Db) Close() {
 }
 
 func (db *Db) CreateTables() error {
-  if err := db.createCredentialsTable(); err != nil {
-    return err
-  }
+	if err := db.createCredentialsTable(); err != nil {
+		return err
+	}
 
-  if err := db.createPassphraseTable(); err != nil {
-    return err
-  }
+	if err := db.createPassphraseTable(); err != nil {
+		return err
+	}
 
-  return nil
+	return nil
 }
