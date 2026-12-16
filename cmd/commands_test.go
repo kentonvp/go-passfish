@@ -350,8 +350,8 @@ func TestListShowsMostRecentlyUsedFirst(t *testing.T) {
 	if res.exitCode != 0 {
 		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
 	}
-	if !strings.Contains(res.output, "Displaying logins sorted by most recently accessed.") {
-		t.Errorf("output is missing the heading:\n%s", res.output)
+	if !strings.Contains(res.output, "LOGIN") || !strings.Contains(res.output, "LAST USED") {
+		t.Errorf("output is missing the table header:\n%s", res.output)
 	}
 	github, gitlab, aws := strings.Index(res.output, "github"), strings.Index(res.output, "gitlab"), strings.Index(res.output, "aws-prod")
 	if !(0 <= github && github < gitlab && gitlab < aws) {
@@ -370,7 +370,30 @@ func TestSearchRanksClosestFirst(t *testing.T) {
 	if res.exitCode != 0 {
 		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
 	}
-	if !strings.Contains(res.output, "1 | github") {
+	if !strings.HasPrefix(res.output, "1 github\n") {
 		t.Errorf("github is not the top match:\n%s", res.output)
+	}
+}
+
+func TestListOnEmptyVaultHints(t *testing.T) {
+	cfgPath, _ := newInitializedTestVault(t)
+
+	res := runCLI(t, "", "list", "--config", cfgPath)
+
+	if res.exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
+	}
+	if !strings.Contains(res.output, "No logins yet") {
+		t.Errorf("output does not explain the vault is empty:\n%s", res.output)
+	}
+}
+
+func TestSearchWithoutTermsHints(t *testing.T) {
+	cfgPath, _ := newInitializedTestVault(t, githubLogin)
+
+	res := runCLI(t, "", "search", "--config", cfgPath)
+
+	if res.exitCode != 0 || !strings.Contains(res.output, "No search terms given") {
+		t.Errorf("exit code = %d, output:\n%s\nwant 0 and a hint", res.exitCode, res.output)
 	}
 }

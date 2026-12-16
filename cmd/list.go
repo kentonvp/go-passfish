@@ -1,8 +1,7 @@
 package cmd
 
 import (
-	"fmt"
-	"passfish/internal/stringutils"
+	"passfish/internal/ui"
 
 	"github.com/spf13/cobra"
 )
@@ -21,15 +20,16 @@ var listCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-
-		fmt.Println("🕰️ Displaying logins sorted by most recently accessed.")
-		for i, login := range logins {
-			fmt.Printf("%3d | %s | %s | %s\n",
-				i,
-				stringutils.CenterString(login.Title, 20),
-				stringutils.CenterString(login.Username, 20),
-				login.LastUsed)
+		if len(logins) == 0 {
+			ui.Hint("No logins yet. Add one with `%s add`", AppName)
+			return nil
 		}
+
+		rows := make([][]string, 0, len(logins))
+		for _, login := range logins {
+			rows = append(rows, []string{login.Title, login.Username, ui.Ago(login.LastUsed)})
+		}
+		ui.Info("%s", ui.Table([]string{"LOGIN", "USERNAME", "LAST USED"}, rows))
 		return nil
 	},
 }
