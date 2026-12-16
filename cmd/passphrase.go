@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"passfish/internal/ui"
 	"passfish/internal/vault"
 )
 
@@ -11,10 +12,9 @@ func unlockVault(v *vault.Vault) error {
 	passphrase, found := os.LookupEnv("PASSFISH_PASSPHRASE")
 	if !found {
 		var err error
-		if passphrase, err = readPasswordInput("Enter the passphrase: "); err != nil {
+		if passphrase, err = ui.Password("Passphrase"); err != nil {
 			return err
 		}
-		fmt.Println()
 	}
 
 	err := v.Unlock(passphrase)

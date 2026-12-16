@@ -49,7 +49,11 @@ func Execute() {
 	log.SetFlags(0)
 	log.SetOutput(ui.LogWriter())
 
-	if err := rootCmd.Execute(); err != nil {
+	err := rootCmd.Execute()
+	if errors.Is(err, ui.ErrCancelled) {
+		os.Exit(130)
+	}
+	if err != nil {
 		ui.Error(err)
 		os.Exit(1)
 	}

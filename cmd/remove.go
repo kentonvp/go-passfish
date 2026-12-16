@@ -34,7 +34,7 @@ var removeCmd = &cobra.Command{
 
 		for {
 			if toRemove == "" {
-				if toRemove, err = readStringInput("Enter the login to remove: "); err != nil {
+				if toRemove, err = ui.Input("Remove which login?", vault.ValidateRequired); err != nil {
 					return err
 				}
 			}

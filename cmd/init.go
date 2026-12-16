@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"passfish/internal/config"
@@ -39,7 +38,11 @@ var initCmd = &cobra.Command{
 		if initialized {
 			ui.Info("passfish is already initialized.")
 		} else {
-			if err := initPassphrase(v); err != nil {
+			passphrase, err := ui.NewSecret("Passphrase", vault.ValidatePassphrase)
+			if err != nil {
+				return err
+			}
+			if err := v.Initialize(passphrase); err != nil {
 				return err
 			}
 			ui.Success("Passphrase set")
@@ -76,37 +79,4 @@ func createConfigIfMissing() error {
 	}
 	ui.Success("Created config %s %s", cfgPath, ui.Faint("· database "+dbPath))
 	return nil
-}
-
-func initPassphrase(v *vault.Vault) error {
-	passphrase, err := promptNewPassphrase()
-	if err != nil {
-		return err
-	}
-	return v.Initialize(passphrase)
-}
-
-func promptNewPassphrase() (string, error) {
-	for {
-		passphrase, err := readPasswordInput("Insert a passphrase, this should be *extra* secret: ")
-		fmt.Println()
-		if err != nil {
-			return "", err
-		}
-		if vault.ValidatePassphrase(passphrase) != nil {
-			fmt.Println("Come on... Your passphrase must be at LEAST 8 characters long.")
-			continue
-		}
-
-		confirmation, err := readPasswordInput("Confirm the passphrase: ")
-		fmt.Println()
-		if err != nil {
-			return "", err
-		}
-		if passphrase != confirmation {
-			fmt.Println("❌ Passphrases do not match, try again.")
-			continue
-		}
-		return passphrase, nil
-	}
 }

@@ -33,7 +33,7 @@ var goCmd = &cobra.Command{
 
 		var login string
 		for {
-			if login, err = readStringInput("Enter the login to copy: "); err != nil {
+			if login, err = ui.Input("Copy which login?", vault.ValidateRequired); err != nil {
 				return err
 			}
 			_, err = v.Find(login)

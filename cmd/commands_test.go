@@ -79,6 +79,21 @@ func brokenClipboard(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 }
 
+// withoutPassphraseEnv unsets PASSFISH_PASSPHRASE for one test, so the CLI
+// asks for the passphrase even if the developer exports it.
+func withoutPassphraseEnv(t *testing.T) {
+	t.Helper()
+	old, had := os.LookupEnv("PASSFISH_PASSPHRASE")
+	if err := os.Unsetenv("PASSFISH_PASSPHRASE"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if had {
+			os.Setenv("PASSFISH_PASSPHRASE", old)
+		}
+	})
+}
+
 // revealPassword decrypts a stored password the way the CLI would.
 func revealPassword(t *testing.T, dbPath, title string) string {
 	t.Helper()
@@ -261,6 +276,65 @@ func TestPermissionWarningHasNoTimestamp(t *testing.T) {
 	}
 	if regexp.MustCompile(`\d{4}/\d{2}/\d{2}`).MatchString(res.output) {
 		t.Errorf("output contains a log timestamp:\n%s", res.output)
+	}
+}
+
+func TestGoReadsPassphraseFromPipedInput(t *testing.T) {
+	copied := fakeClipboard(t)
+	withoutPassphraseEnv(t)
+	cfgPath, _ := newInitializedTestVault(t, githubLogin)
+
+	res := runCLI(t, "github\n"+testPassphrase+"\n", "go", "--config", cfgPath)
+
+	if res.exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
+	}
+	if got := copied(); got != githubLogin.password {
+		t.Errorf("clipboard = %q, want %q", got, githubLogin.password)
+	}
+}
+
+func TestAddReadsEveryAnswerFromPipedInput(t *testing.T) {
+	copied := fakeClipboard(t)
+	withoutPassphraseEnv(t)
+	cfgPath, dbPath := newInitializedTestVault(t)
+	input := strings.Join([]string{testPassphrase, "github", "mockuser", "s3cret pass", "s3cret pass"}, "\n") + "\n"
+
+	res := runCLI(t, input, "add", "--config", cfgPath)
+
+	if res.exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
+	}
+	if got := copied(); got != "s3cret pass" {
+		t.Errorf("clipboard = %q, want %q", got, "s3cret pass")
+	}
+	if got := revealPassword(t, dbPath, "github"); got != "s3cret pass" {
+		t.Errorf("stored password = %q, want %q", got, "s3cret pass")
+	}
+}
+
+func TestInitSetsPassphraseFromPipedInput(t *testing.T) {
+	cfgPath, dbPath := newTestVault(t)
+	input := "short\n" + testPassphrase + "\n" + testPassphrase + "\n"
+
+	res := runCLI(t, input, "init", "--config", cfgPath)
+
+	if res.exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
+	}
+	if !strings.Contains(res.output, "✗ Passphrase must be at least 8 characters") {
+		t.Errorf("output does not reject the short passphrase:\n%s", res.output)
+	}
+	if !strings.Contains(res.output, "✓ Passphrase set") {
+		t.Errorf("output does not confirm the passphrase:\n%s", res.output)
+	}
+	v, err := vault.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	if err := v.Unlock(testPassphrase); err != nil {
+		t.Errorf("Unlock() with the new passphrase = %v", err)
 	}
 }
 
