@@ -2,8 +2,7 @@ package cmd
 
 import (
 	"fmt"
-	"log"
-	"os"
+	"passfish/internal/ui"
 	"strings"
 	"time"
 
@@ -13,15 +12,15 @@ import (
 var searchCmd = &cobra.Command{
 	Use:   "search",
 	Short: "Search for a login",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 0 {
-			log.Println("🔎 No search terms provided.")
-			os.Exit(0)
+			ui.Hint("No search terms given")
+			return nil
 		}
 
 		v, err := openVault()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer v.Close()
 
@@ -37,12 +36,13 @@ var searchCmd = &cobra.Command{
 		start := time.Now()
 		top, err := v.Search(search, 5)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		fmt.Printf("🔎 Top Matches (%s)\n", time.Since(start))
 		for i, w := range top {
 			fmt.Printf("%d | %s\n", i+1, w)
 		}
+		return nil
 	},
 }
 

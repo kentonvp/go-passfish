@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"fmt"
-	"log"
 	"passfish/internal/stringutils"
 
 	"github.com/spf13/cobra"
@@ -11,16 +10,16 @@ import (
 var listCmd = &cobra.Command{
 	Use:   "list",
 	Short: "Display added logins",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		v, err := openVault()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer v.Close()
 
 		logins, err := v.Logins()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 
 		fmt.Println("🕰️ Displaying logins sorted by most recently accessed.")
@@ -31,6 +30,7 @@ var listCmd = &cobra.Command{
 				stringutils.CenterString(login.Username, 20),
 				login.LastUsed)
 		}
+		return nil
 	},
 }
 

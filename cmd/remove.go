@@ -3,9 +3,8 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"log"
+	"passfish/internal/ui"
 	"passfish/internal/vault"
-	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -13,53 +12,48 @@ import (
 var removeCmd = &cobra.Command{
 	Use:   "remove",
 	Short: "Remove a login",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		v, err := openVault()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer v.Close()
 
 		toRemove, err := cmd.Flags().GetString("login")
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 
 		logins, err := v.Logins()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		if len(logins) == 0 {
-			log.Println("❌", errors.New("no logins to remove"))
-			return
+			return errors.New("no logins to remove")
 		}
 
 		for {
 			if toRemove == "" {
-				toRemove, err = readStringInput("Enter the login to remove: ")
-				if err != nil {
-					log.Fatal(err)
+				if toRemove, err = readStringInput("Enter the login to remove: "); err != nil {
+					return err
 				}
 			}
 
 			err := v.Remove(toRemove)
 			if errors.Is(err, vault.ErrNotFound) {
-				log.Printf("❌ could not find login \"%s\"\n", toRemove)
 				matches, err := v.Search(toRemove, 3)
 				if err != nil {
-					log.Fatal(err)
+					return err
 				}
-				log.Printf("Did you mean [%s]\n", strings.Join(matches, ", "))
-
-				// Reset to trigger user input again.
+				ui.Error(noLoginNamedError(toRemove, matches))
 				toRemove = ""
 				continue
 			}
 			if err != nil {
-				log.Fatalf("❌ Could not remove %q: %v", toRemove, err)
+				return fmt.Errorf("could not remove %q: %w", toRemove, err)
 			}
-			fmt.Printf("🗑️ Removed %s\n", toRemove)
-			return
+			ui.Success("Removed %s", ui.Bold(toRemove))
+			return nil
 		}
 	},
 }

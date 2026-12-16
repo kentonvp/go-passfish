@@ -18,11 +18,8 @@ func unlockVault(v *vault.Vault) error {
 	}
 
 	err := v.Unlock(passphrase)
-	switch {
-	case errors.Is(err, vault.ErrNotInitialized):
-		return fmt.Errorf("❌ No passphrase set, run `%s init` first", AppName)
-	case errors.Is(err, vault.ErrWrongPassphrase):
-		return errors.New("❌ Incorrect passphrase")
+	if errors.Is(err, vault.ErrNotInitialized) {
+		return fmt.Errorf("no passphrase set, run `%s init` first", AppName)
 	}
 	return err
 }

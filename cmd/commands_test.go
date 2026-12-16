@@ -7,6 +7,7 @@ import (
 	"passfish/internal/passwords"
 	"passfish/internal/vault"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,11 @@ func fakeClipboard(t *testing.T) func() string {
 		}
 		return string(data)
 	}
+}
+
+// brokenClipboard hides pbcopy from the CLI, so every copy fails.
+func brokenClipboard(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
 }
 
 // revealPassword decrypts a stored password the way the CLI would.
@@ -139,7 +145,7 @@ func TestGoCopiesLoginAndRecordsAccess(t *testing.T) {
 	if res.exitCode != 0 {
 		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
 	}
-	if !strings.Contains(res.output, "Username mockuser") || !strings.Contains(res.output, "Copied") {
+	if !strings.Contains(res.output, "✓ Copied github") || !strings.Contains(res.output, "user mockuser") {
 		t.Errorf("output does not report the copy:\n%s", res.output)
 	}
 	if got := copied(); got != "s3cret pass" {
@@ -182,11 +188,79 @@ func TestGoSuggestsCloseLogins(t *testing.T) {
 
 	res := runCLI(t, "githb\n", "go", "--config", cfgPath)
 
-	if !strings.Contains(res.output, `could not find login "githb"`) {
+	if !strings.Contains(res.output, `✗ No login named "githb"`) {
 		t.Errorf("output does not report the missing login:\n%s", res.output)
 	}
-	if !strings.Contains(res.output, "Did you mean") || !strings.Contains(res.output, "github") {
+	if !strings.Contains(res.output, "Did you mean github") {
 		t.Errorf("output does not suggest github:\n%s", res.output)
+	}
+}
+
+func TestGoOnEmptyVaultFails(t *testing.T) {
+	fakeClipboard(t)
+	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
+	cfgPath, _ := newInitializedTestVault(t)
+
+	res := runCLI(t, "", "go", "--config", cfgPath)
+
+	if res.exitCode != 1 {
+		t.Errorf("exit code = %d, want 1; output:\n%s", res.exitCode, res.output)
+	}
+	if !strings.Contains(res.output, "✗ No logins yet") {
+		t.Errorf("output does not explain the vault is empty:\n%s", res.output)
+	}
+	if strings.Contains(res.output, "Usage:") || strings.Contains(res.output, "panic") {
+		t.Errorf("output shows usage or a panic:\n%s", res.output)
+	}
+}
+
+func TestAddRejectsExistingLogin(t *testing.T) {
+	fakeClipboard(t)
+	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
+	cfgPath, dbPath := newInitializedTestVault(t, githubLogin)
+
+	res := runCLI(t, "", "add", "--config", cfgPath, "-l", "github", "-u", "someone-else", "-c")
+
+	if res.exitCode != 1 {
+		t.Errorf("exit code = %d, want 1; output:\n%s", res.exitCode, res.output)
+	}
+	if !strings.Contains(res.output, `✗ A login named "github" already exists`) {
+		t.Errorf("output does not report the existing login:\n%s", res.output)
+	}
+	if got := revealPassword(t, dbPath, "github"); got != githubLogin.password {
+		t.Errorf("existing password changed to %q", got)
+	}
+}
+
+func TestAddSavesEvenWhenCopyFails(t *testing.T) {
+	brokenClipboard(t)
+	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
+	cfgPath, dbPath := newInitializedTestVault(t)
+
+	res := runCLI(t, "", "add", "--config", cfgPath, "-l", "github", "-u", "mockuser", "-c")
+
+	if res.exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
+	}
+	if !strings.Contains(res.output, "✓ Saved github") || !strings.Contains(res.output, "! Couldn't copy the password") {
+		t.Errorf("output does not report a save with a failed copy:\n%s", res.output)
+	}
+	assertLoginExists(t, dbPath, "github", true)
+}
+
+func TestPermissionWarningHasNoTimestamp(t *testing.T) {
+	cfgPath, dbPath := newInitializedTestVault(t, githubLogin)
+	if err := os.Chmod(dbPath, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runCLI(t, "", "list", "--config", cfgPath)
+
+	if !strings.Contains(res.output, "! "+dbPath+" was accessible to other users") {
+		t.Errorf("output does not warn about the permissions:\n%s", res.output)
+	}
+	if regexp.MustCompile(`\d{4}/\d{2}/\d{2}`).MatchString(res.output) {
+		t.Errorf("output contains a log timestamp:\n%s", res.output)
 	}
 }
 
