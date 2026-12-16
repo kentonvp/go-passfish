@@ -7,7 +7,7 @@ import (
 	"log"
 	"os"
 	"passfish/internal/config"
-	"passfish/internal/database"
+	"passfish/internal/vault"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -26,20 +26,20 @@ var initCmd = &cobra.Command{
 			log.Fatal(err)
 		}
 
-		db, err := database.New(cfg.DbPath)
+		v, err := vault.Open(cfg.DbPath)
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer db.Close()
+		defer v.Close()
 
-		hasPassphrase, err := db.HasPassphrase()
+		initialized, err := v.Initialized()
 		if err != nil {
 			log.Fatal(err)
 		}
-		if hasPassphrase {
+		if initialized {
 			fmt.Println("passfish is already initialized.")
 		} else {
-			if err := initPassphrase(db); err != nil {
+			if err := initPassphrase(v); err != nil {
 				log.Fatal(err)
 			}
 			fmt.Println("✅ Passphrase set.")
@@ -77,12 +77,12 @@ func createConfigIfMissing() error {
 	return nil
 }
 
-func initPassphrase(db *database.Db) error {
+func initPassphrase(v *vault.Vault) error {
 	passphrase, err := promptNewPassphrase()
 	if err != nil {
 		return err
 	}
-	return db.SetPassphrase(passphrase)
+	return v.Initialize(passphrase)
 }
 
 func promptNewPassphrase() (string, error) {
@@ -92,7 +92,7 @@ func promptNewPassphrase() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if len(passphrase) < 8 {
+		if vault.ValidatePassphrase(passphrase) != nil {
 			fmt.Println("Come on... Your passphrase must be at LEAST 8 characters long.")
 			continue
 		}

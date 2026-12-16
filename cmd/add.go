@@ -4,8 +4,7 @@ import (
 	"fmt"
 	"log"
 	"passfish/internal/clipboard"
-	"passfish/internal/models"
-	"passfish/internal/passwords"
+	"passfish/internal/vault"
 
 	"github.com/spf13/cobra"
 )
@@ -14,14 +13,13 @@ var addCmd = &cobra.Command{
 	Use:   "add",
 	Short: "Add a login",
 	Run: func(cmd *cobra.Command, args []string) {
-		db, err := openDatabase()
+		v, err := openVault()
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer db.Close()
+		defer v.Close()
 
-		key, err := unlockVault(db)
-		if err != nil {
+		if err := unlockVault(v); err != nil {
 			log.Fatal(err)
 		}
 
@@ -29,9 +27,9 @@ var addCmd = &cobra.Command{
 		if err != nil {
 			log.Fatal(err)
 		}
-		for login == "" {
+		for vault.ValidateRequired(login) != nil {
 			login, err = readStringInput("Enter Login: ")
-			if login == "" {
+			if vault.ValidateRequired(login) != nil {
 				log.Print("❌ Login cannot be empty.")
 			}
 			if err != nil {
@@ -45,20 +43,20 @@ var addCmd = &cobra.Command{
 		if err != nil {
 			log.Fatal(err)
 		}
-		for username == "" {
+		for vault.ValidateRequired(username) != nil {
 			username, err = readStringInput(fmt.Sprintf("Enter a username for %s: ", login))
 			if err != nil {
 				log.Fatal(err)
 			}
 
-			if username == "" {
+			if vault.ValidateRequired(username) != nil {
 				log.Print("❌ Username cannot be empty.")
 			}
 		}
 
 		genPassword, _ := cmd.Flags().GetBool("create")
 		passwordLength, _ := cmd.Flags().GetInt("password-length")
-		password := passwords.New(passwordLength)
+		password := vault.GeneratePassword(passwordLength)
 		if !genPassword {
 			password, err = readPasswordInput("Enter Password: ")
 			if err != nil {
@@ -67,7 +65,7 @@ var addCmd = &cobra.Command{
 			fmt.Println()
 			if password == "" {
 				log.Print("Entered empty password, using a generated password instead.")
-				password = passwords.New(passwordLength)
+				password = vault.GeneratePassword(passwordLength)
 			} else {
 				confirmation, err := readPasswordInput("Confirm Password: ")
 				fmt.Println()
@@ -86,13 +84,8 @@ var addCmd = &cobra.Command{
 		} else {
 			fmt.Println("Password is copied to 📋...")
 		}
-		creds := models.BaseCredentials{
-			Title:    login,
-			Username: username,
-			Password: passwords.Encrypt(password, key),
-		}
 
-		if err := db.InsertCredentials(creds); err != nil {
+		if err := v.Add(login, username, password); err != nil {
 			log.Fatal(err)
 		}
 	},
