@@ -22,10 +22,27 @@ func New(dbPath string) (*Db, error) {
 		Conn: dbConn,
 	}
 
+	if err := db.CreateTables(); err != nil {
+		dbConn.Close()
+		return nil, err
+	}
+
 	return &db, nil
 }
 
 // Closes the database connection.
 func (db *Db) Close() {
 	db.Conn.Close()
+}
+
+func (db *Db) CreateTables() error {
+	if err := db.createCredentialsTable(); err != nil {
+		return err
+	}
+
+	if err := db.createPassphraseTable(); err != nil {
+		return err
+	}
+
+	return nil
 }

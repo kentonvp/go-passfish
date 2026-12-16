@@ -1,10 +1,12 @@
 package database_test
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"passfish/internal/database"
 	"passfish/internal/models"
+	"passfish/internal/passwords"
 	"path"
 	"testing"
 )
@@ -30,10 +32,10 @@ func mockDb() (*database.Db, string) {
 		panic(err)
 	}
 
-	if err := db.CreateCredentialsTable(); err != nil {
-		panic(err)
-	}
+	return db, dbPath
+}
 
+func addTestUsers(db *database.Db) {
 	for i := 0; i < nTestUsers; i++ {
 		if err := db.InsertCredentials(models.BaseCredentials{
 			Title:    fmt.Sprintf("loginTitle%d", i),
@@ -43,8 +45,6 @@ func mockDb() (*database.Db, string) {
 			panic(err)
 		}
 	}
-
-	return db, dbPath
 }
 
 func TestNew(t *testing.T) {
@@ -58,29 +58,22 @@ func TestNew(t *testing.T) {
 	db.Close()
 }
 
-func TestCreateCredentialsTable(t *testing.T) {
+func TestCreateTable(t *testing.T) {
 	dbPath := mockDbPath()
 	defer cleanUp(path.Dir(dbPath))
 
 	db, _ := database.New(dbPath)
 	defer db.Close()
 
-	if err := db.CreateCredentialsTable(); err != nil {
+	if err := db.CreateTables(); err != nil {
 		t.Error("Expected nil, got an error")
 	}
 }
 
 func TestInsertCredential(t *testing.T) {
-	dbPath := mockDbPath()
+	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
-
-	db, _ := database.New(dbPath)
 	defer db.Close()
-
-	err := db.CreateCredentialsTable()
-	if err != nil {
-		t.Error("Unexpected error: creating credentials table in TestInsertCredential", err)
-	}
 
 	creds := models.BaseCredentials{
 		Title:    "loginTitle",
@@ -98,6 +91,8 @@ func TestGetTitles(t *testing.T) {
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
 
+	addTestUsers(db)
+
 	titles, err := db.GetTitles()
 	if err != nil {
 		t.Error("Expected nil, got an error")
@@ -112,6 +107,8 @@ func TestGetCredentials(t *testing.T) {
 	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
+
+	addTestUsers(db)
 
 	creds, err := db.GetCredentials("loginTitle0")
 	if err != nil {
@@ -136,6 +133,8 @@ func TestUpdateCredentials(t *testing.T) {
 	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
+
+	addTestUsers(db)
 
 	// Confirm that the credentials start as lowercase.
 	creds, err := db.GetCredentials("loginTitle0")
@@ -178,6 +177,8 @@ func TestDeleteCredentials(t *testing.T) {
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
 
+	addTestUsers(db)
+
 	// Confirm that the credentials exist.
 	creds, err := db.GetCredentials("loginTitle0")
 	if err != nil {
@@ -204,18 +205,154 @@ func TestNumberOfCredentials(t *testing.T) {
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
 
-	// Confirm that the credentials exist.
-	creds, err := db.GetCredentials("loginTitle0")
-	if err != nil {
-		t.Error("Expected nil, got an error")
-	}
-	if creds.Base.Username != "user0" {
-		t.Error("Expected \"user0\", got ", creds.Base.Username)
-	}
+	addTestUsers(db)
 
-	// Delete the credentials.
 	cnt := db.NumberOfCredentials()
 	if cnt != nTestUsers {
 		t.Error("Expected", nTestUsers, ", got", cnt)
+	}
+}
+
+func TestNewCreatesTables(t *testing.T) {
+	dbPath := mockDbPath()
+	defer cleanUp(path.Dir(dbPath))
+
+	db, err := database.New(dbPath)
+	if err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+	defer db.Close()
+
+	if _, err := db.GetPassphrase(); !errors.Is(err, database.ErrNoPassphrase) {
+		t.Error("Expected ErrNoPassphrase, got", err)
+	}
+	if _, err := db.GetTitles(); err != nil {
+		t.Error("Expected nil, got", err)
+	}
+}
+
+func TestSetPassphrase(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.SetPassphrase("passphrase"); err != nil {
+		t.Error("Expected nil, got", err)
+	}
+}
+
+func TestVerifyPassphrase(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.SetPassphrase("passphrase"); err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+
+	if err := db.VerifyPassphrase("passphrase"); err != nil {
+		t.Error("Expected nil, got", err)
+	}
+}
+
+func TestVerifyWrongPassphrase(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.SetPassphrase("passphrase"); err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+
+	if err := db.VerifyPassphrase("wrongpass"); !errors.Is(err, database.ErrWrongPassphrase) {
+		t.Error("Expected ErrWrongPassphrase, got", err)
+	}
+}
+
+func TestVerifyPassphraseNotSet(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.VerifyPassphrase("passphrase"); !errors.Is(err, database.ErrNoPassphrase) {
+		t.Error("Expected ErrNoPassphrase, got", err)
+	}
+}
+
+func TestSetPassphraseMulti(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.SetPassphrase("passphrase"); err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+
+	if err := db.SetPassphrase("passphrase"); !errors.Is(err, database.ErrPassphraseExists) {
+		t.Error("Expected ErrPassphraseExists, got", err)
+	}
+}
+
+func TestPassphraseTableHoldsOneRow(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.SetPassphrase("passphrase"); err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+
+	if _, err := db.Conn.Exec("insert into passphrase (id, passphrase) values (2, 'x');"); err == nil {
+		t.Error("Expected a constraint error, got nil")
+	}
+}
+
+func TestSetPassphraseMustDecryptSavedCredentials(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.InsertCredentials(models.BaseCredentials{
+		Title:    "loginTitle",
+		Username: "user",
+		Password: passwords.Encrypt("secret", "oldpassphrase"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := db.SetPassphrase("newpassphrase"); !errors.Is(err, database.ErrWrongPassphrase) {
+		t.Error("Expected ErrWrongPassphrase, got", err)
+	}
+
+	if err := db.SetPassphrase("oldpassphrase"); err != nil {
+		t.Error("Expected nil, got", err)
+	}
+}
+
+func TestGetPassphraseEmpty(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if _, err := db.GetPassphrase(); !errors.Is(err, database.ErrNoPassphrase) {
+		t.Error("Expected ErrNoPassphrase, got", err)
+	}
+}
+
+func TestGetPassphrase(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.SetPassphrase("passphrase"); err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+
+	encrypted, err := db.GetPassphrase()
+	if err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+	if encrypted == "passphrase" {
+		t.Error("Expected an encrypted password, got \"passphrase\"")
 	}
 }

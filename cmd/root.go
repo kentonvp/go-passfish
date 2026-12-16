@@ -4,10 +4,14 @@ Copyright © 2024 Kenton Van Peursem <kentonvp@gmail.com>
 package cmd
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
-	"path"
+	"passfish/internal/config"
+	"passfish/internal/database"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 )
@@ -15,21 +19,22 @@ import (
 const AppName = "passfish"
 const Version = "0.1.0"
 
+var cfgFile string
+
 // rootCmd represents the base command when called without any subcommands
 var rootCmd = &cobra.Command{
 	Use:     AppName,
 	Short:   "CLI Password Manager",
 	Version: Version,
 	Run: func(cmd *cobra.Command, args []string) {
-		if config, err := cmd.Flags().GetString("config"); err != nil {
+		cfg, err := loadConfig()
+		if err != nil {
 			log.Fatal(err)
-		} else {
-			fmt.Println("Using config file: ", config)
 		}
+		fmt.Println("Using config file:", cfgFile)
+		fmt.Println("Using database file:", cfg.DbPath)
 	},
 }
-
-var cfgFile string
 
 // Execute adds all child commands to the root command and sets flags appropriately.
 // This is called by main.main(). It only needs to happen once to the rootCmd.
@@ -41,16 +46,31 @@ func Execute() {
 }
 
 func init() {
-	// Default config file is $HOME/.passfish.yaml
-	dirname, err := os.UserHomeDir()
+	home, err := os.UserHomeDir()
 	if err != nil {
 		log.Fatal(err)
 	}
-	dirname = path.Join(dirname, ".config", AppName)
-	err = os.MkdirAll(dirname, os.ModePerm)
-	if err != nil {
-		log.Fatal(err)
-	}
+	defaultCfgFile := filepath.Join(home, ".config", AppName, AppName+".yaml")
+	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", defaultCfgFile, "config file")
+}
 
-	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", fmt.Sprintf("%s/passfish.yaml", dirname), "config file")
+// Commands load the config when they run, not in init(), because --config is
+// only parsed once Execute starts.
+func loadConfig() (*config.Config, error) {
+	cfg, err := config.New(cfgFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("no config file at %s, run `%s init` to create one", cfgFile, AppName)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading config file %s: %w", cfgFile, err)
+	}
+	return cfg, nil
+}
+
+func openDatabase() (*database.Db, error) {
+	cfg, err := loadConfig()
+	if err != nil {
+		return nil, err
+	}
+	return database.New(cfg.DbPath)
 }

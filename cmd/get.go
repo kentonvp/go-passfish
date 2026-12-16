@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"log"
 	"passfish/internal/clipboard"
-	"passfish/internal/config"
-	"passfish/internal/database"
 	"passfish/internal/models"
 	"passfish/internal/stringutils"
 	"strings"
@@ -18,12 +16,7 @@ var goCmd = &cobra.Command{
 	Use:   "go",
 	Short: "Get a login",
 	Run: func(cmd *cobra.Command, args []string) {
-		cfg, err := config.New(cfgFile)
-		if err != nil {
-			log.Fatal(err)
-		}
-
-		db, err := database.New(cfg.DbPath)
+		db, err := openDatabase()
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -53,13 +46,24 @@ var goCmd = &cobra.Command{
 
 				// Reset to trigger user prompt again
 				login = ""
-			} else {
-				fmt.Printf("Username %s\n", cred.Base.Username)
-				fmt.Printf("Copied 🔑\n")
-				clipboard.Copy(cred.DecryptPassword(cfg.DbPassphrase))
-				db.MarkAccessed(login)
-				break
+				continue
 			}
+
+			passphrase, err := readVerifiedPassphrase(db)
+			if err != nil {
+				log.Fatal(err)
+			}
+
+			password, err := cred.DecryptPassword(passphrase)
+			if err != nil {
+				log.Fatalf("❌ Could not decrypt %q: %v", login, err)
+			}
+
+			clipboard.Copy(password)
+			fmt.Printf("Username %s\n", cred.Base.Username)
+			fmt.Printf("Copied 🔑\n")
+			db.MarkAccessed(login)
+			break
 		}
 	},
 }

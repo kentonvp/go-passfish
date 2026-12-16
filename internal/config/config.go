@@ -8,8 +8,9 @@ import (
 )
 
 type Config struct {
-	DbPath       string `yaml:"dbPath"`
-	DbPassphrase string `yaml:"dbPassphrase"`
+	DbPath string `yaml:"dbPath"`
+	// Older versions kept the master passphrase here in plain text.
+	LegacyPassphrase string `yaml:"dbPassphrase,omitempty"`
 }
 
 type MissingFieldError struct {
@@ -24,26 +25,26 @@ func verifyConfig(cfg *Config) error {
 	if cfg.DbPath == "" {
 		return &MissingFieldError{Field: "dbPath"}
 	}
-
-	if cfg.DbPassphrase == "" {
-		return &MissingFieldError{Field: "dbPassphrase"}
-	}
-
 	return nil
 }
 
-func CreateConfigFile(cfgPath string) error {
-	f, err := os.Create(cfgPath)
+// CreateConfigFile never overwrites: it fails with fs.ErrExist if cfgPath exists.
+func CreateConfigFile(cfgPath string, dbPath string) error {
+	data, err := yaml.Marshal(Config{DbPath: dbPath})
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 
-	if _, err := f.WriteString("dbPath: \ndbPassphrase: "); err != nil {
+	f, err := os.OpenFile(cfgPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
 		return err
 	}
-	fmt.Printf("Configuration file created successfully at %v! Populate fields before using passfish!", cfgPath)
-	return nil
+
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 func New(cfgPath string) (*Config, error) {

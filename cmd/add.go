@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"log"
 	"passfish/internal/clipboard"
-	"passfish/internal/config"
-	"passfish/internal/database"
 	"passfish/internal/models"
 	"passfish/internal/passwords"
 
@@ -16,18 +14,16 @@ var addCmd = &cobra.Command{
 	Use:   "add",
 	Short: "Add a login",
 	Run: func(cmd *cobra.Command, args []string) {
-		cfg, err := config.New(cfgFile)
+		db, err := openDatabase()
 		if err != nil {
 			log.Fatal(err)
 		}
-
-		db, err := database.New(cfg.DbPath)
-		if err != nil {
-			log.Fatal(err)
-		}
-
 		defer db.Close()
-		db.CreateCredentialsTable()
+
+		passphrase, err := readVerifiedPassphrase(db)
+		if err != nil {
+			log.Fatal(err)
+		}
 
 		login, err := cmd.Flags().GetString("login")
 		if err != nil {
@@ -51,11 +47,12 @@ var addCmd = &cobra.Command{
 		}
 		for username == "" {
 			username, err = readStringInput(fmt.Sprintf("Enter a username for %s: ", login))
-			if username == "" {
-				log.Print("❌ Username cannot be empty.")
-			}
 			if err != nil {
 				log.Fatal(err)
+			}
+
+			if username == "" {
+				log.Print("❌ Username cannot be empty.")
 			}
 		}
 
@@ -92,7 +89,7 @@ var addCmd = &cobra.Command{
 		creds := models.BaseCredentials{
 			Title:    login,
 			Username: username,
-			Password: passwords.Encrypt(password, cfg.DbPassphrase),
+			Password: passwords.Encrypt(password, passphrase),
 		}
 
 		if err := db.InsertCredentials(creds); err != nil {

@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"passfish/internal/config"
-	"passfish/internal/database"
 	"passfish/internal/stringutils"
 	"strings"
 	"time"
@@ -21,12 +19,8 @@ var searchCmd = &cobra.Command{
 			log.Println("🔎 No search terms provided.")
 			os.Exit(0)
 		}
-		cfg, err := config.New(cfgFile)
-		if err != nil {
-			log.Fatal(err)
-		}
 
-		db, err := database.New(cfg.DbPath)
+		db, err := openDatabase()
 		if err != nil {
 			log.Fatal(err)
 		}
