@@ -32,17 +32,17 @@ var initCmd = &cobra.Command{
 		}
 		defer db.Close()
 
-		_, err = db.GetPassphrase()
-		switch {
-		case err == nil:
+		hasPassphrase, err := db.HasPassphrase()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if hasPassphrase {
 			fmt.Println("passfish is already initialized.")
-		case errors.Is(err, database.ErrNoPassphrase):
+		} else {
 			if err := initPassphrase(db); err != nil {
-				log.Fatal(err)
+				log.Fatal(withRemoveHint(err))
 			}
 			fmt.Println("✅ Passphrase set.")
-		default:
-			log.Fatal(err)
 		}
 
 		if cfg.LegacyPassphrase != "" {
