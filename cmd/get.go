@@ -22,12 +22,6 @@ var goCmd = &cobra.Command{
 		}
 		defer db.Close()
 
-		// Unlock first: upgrading a legacy vault re-encrypts every saved login.
-		key, err := unlockVault(db)
-		if err != nil {
-			log.Fatal(err)
-		}
-
 		// Request login
 		var cred *models.Credentials
 		var login string = ""
@@ -53,6 +47,11 @@ var goCmd = &cobra.Command{
 				// Reset to trigger user prompt again
 				login = ""
 				continue
+			}
+
+			key, err := unlockVault(db)
+			if err != nil {
+				log.Fatal(err)
 			}
 
 			password, err := cred.DecryptPassword(key)
