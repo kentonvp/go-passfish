@@ -72,8 +72,8 @@ func TestInitializeTwiceFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := v.Initialize("another passphrase"); err == nil {
-		t.Error("second Initialize succeeded, want an error")
+	if err := v.Initialize("another passphrase"); !errors.Is(err, ErrAlreadyInitialized) {
+		t.Errorf("second Initialize() = %v, want ErrAlreadyInitialized", err)
 	}
 }
 
@@ -104,6 +104,8 @@ func TestValidatePassphrase(t *testing.T) {
 		{"", ErrPassphraseTooShort},
 		{"1234567", ErrPassphraseTooShort},
 		{"12345678", nil},
+		{"ééééééé", ErrPassphraseTooShort}, // 7 characters, 14 bytes
+		{"éééééééé", nil},
 	}
 	for _, tt := range tests {
 		if got := ValidatePassphrase(tt.passphrase); !errors.Is(got, tt.want) {

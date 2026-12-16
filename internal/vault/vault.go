@@ -6,14 +6,18 @@ import (
 	"errors"
 	"passfish/internal/database"
 	"passfish/internal/passwords"
+	"strconv"
+	"unicode/utf8"
 )
 
 var (
 	ErrNotInitialized     = errors.New("no passphrase set")
+	ErrAlreadyInitialized = errors.New("passphrase already set")
 	ErrWrongPassphrase    = errors.New("incorrect passphrase")
 	ErrLocked             = errors.New("vault is locked")
 	ErrNotFound           = errors.New("login not found")
-	ErrPassphraseTooShort = errors.New("passphrase must be at least 8 characters")
+	ErrExists             = errors.New("login already exists")
+	ErrPassphraseTooShort = errors.New("passphrase must be at least " + strconv.Itoa(minPassphraseLength) + " characters")
 	ErrEmpty              = errors.New("value cannot be empty")
 )
 
@@ -44,7 +48,11 @@ func (v *Vault) Initialize(passphrase string) error {
 	if err := ValidatePassphrase(passphrase); err != nil {
 		return err
 	}
-	return v.db.SetPassphrase(passphrase)
+	err := v.db.SetPassphrase(passphrase)
+	if errors.Is(err, database.ErrPassphraseExists) {
+		return ErrAlreadyInitialized
+	}
+	return err
 }
 
 func (v *Vault) Unlock(passphrase string) error {
@@ -62,7 +70,7 @@ func (v *Vault) Unlock(passphrase string) error {
 }
 
 func ValidatePassphrase(passphrase string) error {
-	if len(passphrase) < minPassphraseLength {
+	if utf8.RuneCountInString(passphrase) < minPassphraseLength {
 		return ErrPassphraseTooShort
 	}
 	return nil

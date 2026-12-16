@@ -1,9 +1,12 @@
 package cmd
 
 import (
+	"os"
 	"passfish/internal/database"
 	"passfish/internal/models"
 	"passfish/internal/passwords"
+	"passfish/internal/vault"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -49,10 +52,43 @@ func newInitializedTestVault(t *testing.T, logins ...seededLogin) (string, strin
 	return cfgPath, dbPath
 }
 
-// withoutClipboard hides pbcopy from the CLI so tests don't overwrite the
-// developer's clipboard.
-func withoutClipboard(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
+// fakeClipboard puts a stand-in pbcopy first on PATH so tests never touch the
+// developer's clipboard. The returned function reads what the CLI copied.
+func fakeClipboard(t *testing.T) func() string {
+	t.Helper()
+	dir := t.TempDir()
+	clip := filepath.Join(dir, "clipboard")
+	script := "#!/bin/sh\nexec /bin/cat > '" + clip + "'\n"
+	if err := os.WriteFile(filepath.Join(dir, "pbcopy"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	return func() string {
+		t.Helper()
+		data, err := os.ReadFile(clip)
+		if err != nil {
+			t.Fatalf("nothing was copied to the clipboard: %v", err)
+		}
+		return string(data)
+	}
+}
+
+// revealPassword decrypts a stored password the way the CLI would.
+func revealPassword(t *testing.T, dbPath, title string) string {
+	t.Helper()
+	v, err := vault.Open(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer v.Close()
+	if err := v.Unlock(testPassphrase); err != nil {
+		t.Fatal(err)
+	}
+	_, password, err := v.Reveal(title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return password
 }
 
 func day(year int) time.Time {
@@ -75,7 +111,7 @@ func TestInitReportsExistingPassphrase(t *testing.T) {
 }
 
 func TestAddSavesLogin(t *testing.T) {
-	withoutClipboard(t)
+	copied := fakeClipboard(t)
 	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
 	cfgPath, dbPath := newInitializedTestVault(t)
 
@@ -84,11 +120,17 @@ func TestAddSavesLogin(t *testing.T) {
 	if res.exitCode != 0 {
 		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
 	}
-	assertLoginExists(t, dbPath, "github", true)
+	password := copied()
+	if len(password) != 16 {
+		t.Errorf("copied password %q has length %d, want 16", password, len(password))
+	}
+	if stored := revealPassword(t, dbPath, "github"); stored != password {
+		t.Errorf("stored password %q differs from the copied one %q", stored, password)
+	}
 }
 
 func TestGoCopiesLoginAndRecordsAccess(t *testing.T) {
-	withoutClipboard(t)
+	copied := fakeClipboard(t)
 	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
 	cfgPath, dbPath := newInitializedTestVault(t, seededLogin{"github", "mockuser", "s3cret pass", day(2020)})
 
@@ -99,6 +141,9 @@ func TestGoCopiesLoginAndRecordsAccess(t *testing.T) {
 	}
 	if !strings.Contains(res.output, "Username mockuser") || !strings.Contains(res.output, "Copied") {
 		t.Errorf("output does not report the copy:\n%s", res.output)
+	}
+	if got := copied(); got != "s3cret pass" {
+		t.Errorf("clipboard = %q, want %q", got, "s3cret pass")
 	}
 
 	db, err := database.New(dbPath)
@@ -116,7 +161,7 @@ func TestGoCopiesLoginAndRecordsAccess(t *testing.T) {
 }
 
 func TestGoRejectsWrongPassphrase(t *testing.T) {
-	withoutClipboard(t)
+	fakeClipboard(t)
 	t.Setenv("PASSFISH_PASSPHRASE", "wrong passphrase")
 	cfgPath, _ := newInitializedTestVault(t, githubLogin)
 
@@ -131,7 +176,7 @@ func TestGoRejectsWrongPassphrase(t *testing.T) {
 }
 
 func TestGoSuggestsCloseLogins(t *testing.T) {
-	withoutClipboard(t)
+	fakeClipboard(t)
 	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
 	cfgPath, _ := newInitializedTestVault(t, githubLogin)
 

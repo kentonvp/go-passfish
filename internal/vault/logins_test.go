@@ -74,6 +74,23 @@ func TestAddStoresPasswordEncrypted(t *testing.T) {
 	}
 }
 
+func TestAddRejectsDuplicateTitle(t *testing.T) {
+	v := newUnlockedVault(t)
+	addLogin(t, v, "github")
+
+	if err := v.Add("github", "someone-else", "other-password"); !errors.Is(err, ErrExists) {
+		t.Fatalf("Add() of an existing title = %v, want ErrExists", err)
+	}
+
+	login, password, err := v.Reveal("github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if login.Username != "user-github" || password != "password-github" {
+		t.Errorf("existing login changed to %+v / %q", login, password)
+	}
+}
+
 func TestRevealRecordsAccess(t *testing.T) {
 	v := newUnlockedVault(t)
 	addLogin(t, v, "github")

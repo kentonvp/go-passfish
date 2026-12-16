@@ -58,7 +58,7 @@ func restrictToOwner(dbPath string) error {
 	if err := f.Chmod(0o600); err != nil {
 		return fmt.Errorf("restricting %s to its owner: %w", dbPath, err)
 	}
-	log.Printf("⚠️  %s was accessible to other users (mode %#o); restricted it to 0600.", dbPath, mode)
+	log.Printf("%s was accessible to other users (mode %#o); restricted it to 0600.", dbPath, mode)
 	return nil
 }
 
