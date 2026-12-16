@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"passfish/internal/models"
 	"passfish/internal/stringutils"
 	"strings"
 
@@ -31,7 +30,6 @@ var removeCmd = &cobra.Command{
 			return
 		}
 
-		var cred *models.Credentials
 		for {
 			if toRemove == "" {
 				toRemove, err = readStringInput("Enter the login to remove: ")
@@ -39,9 +37,9 @@ var removeCmd = &cobra.Command{
 					log.Fatal(err)
 				}
 			}
-			fmt.Printf("🗑️ Removed %s\n", toRemove)
 
-			if cred, err = db.GetCredentials(toRemove); err != nil {
+			cred, err := db.GetCredentials(toRemove)
+			if err != nil {
 				log.Println("❌", errors.Join(err, fmt.Errorf("could not find login \"%s\"", toRemove)))
 				titles, err := db.GetTitles()
 				if err != nil {
@@ -51,10 +49,14 @@ var removeCmd = &cobra.Command{
 
 				// Reset to trigger user input again.
 				toRemove = ""
-			} else {
-				db.DeleteCredentials(cred.Base.Title)
-				break
+				continue
 			}
+
+			if err := db.DeleteCredentials(cred.Base.Title); err != nil {
+				log.Fatalf("❌ Could not remove %q: %v", cred.Base.Title, err)
+			}
+			fmt.Printf("🗑️ Removed %s\n", cred.Base.Title)
+			return
 		}
 	},
 }
