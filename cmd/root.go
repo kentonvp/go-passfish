@@ -10,7 +10,6 @@ import (
 	"log"
 	"os"
 	"passfish/internal/config"
-	"passfish/internal/database"
 	"passfish/internal/vault"
 	"path/filepath"
 
@@ -66,14 +65,6 @@ func loadConfig() (*config.Config, error) {
 		return nil, fmt.Errorf("reading config file %s: %w", cfgFile, err)
 	}
 	return cfg, nil
-}
-
-func openDatabase() (*database.Db, error) {
-	cfg, err := loadConfig()
-	if err != nil {
-		return nil, err
-	}
-	return database.New(cfg.DbPath)
 }
 
 func openVault() (*vault.Vault, error) {

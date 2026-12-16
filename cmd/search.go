@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"passfish/internal/stringutils"
 	"strings"
 	"time"
 
@@ -20,11 +19,11 @@ var searchCmd = &cobra.Command{
 			os.Exit(0)
 		}
 
-		db, err := openDatabase()
+		v, err := openVault()
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer db.Close()
+		defer v.Close()
 
 		// if more than 1 arguments then join them
 		// and search for the joined string
@@ -35,13 +34,11 @@ var searchCmd = &cobra.Command{
 			search = args[0]
 		}
 
-		titles, err := db.GetTitles()
+		start := time.Now()
+		top, err := v.Search(search, 5)
 		if err != nil {
 			log.Fatal(err)
 		}
-
-		start := time.Now()
-		top := stringutils.FindTopMatches(titles, search, 5)
 		fmt.Printf("🔎 Top Matches (%s)\n", time.Since(start))
 		for i, w := range top {
 			fmt.Printf("%d | %s\n", i+1, w)
