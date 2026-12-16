@@ -49,12 +49,12 @@ var goCmd = &cobra.Command{
 				continue
 			}
 
-			passphrase, err := readVerifiedPassphrase(db)
+			key, err := unlockVault(db)
 			if err != nil {
 				log.Fatal(err)
 			}
 
-			password, err := cred.DecryptPassword(passphrase)
+			password, err := cred.DecryptPassword(key)
 			if err != nil {
 				log.Fatalf("❌ Could not decrypt %q: %v", login, err)
 			}

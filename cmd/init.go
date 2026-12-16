@@ -32,17 +32,17 @@ var initCmd = &cobra.Command{
 		}
 		defer db.Close()
 
-		_, err = db.GetPassphrase()
-		switch {
-		case err == nil:
+		hasPassphrase, err := db.HasPassphrase()
+		if err != nil {
+			log.Fatal(err)
+		}
+		if hasPassphrase {
 			fmt.Println("passfish is already initialized.")
-		case errors.Is(err, database.ErrNoPassphrase):
+		} else {
 			if err := initPassphrase(db); err != nil {
 				log.Fatal(err)
 			}
 			fmt.Println("✅ Passphrase set.")
-		default:
-			log.Fatal(err)
 		}
 
 		if cfg.LegacyPassphrase != "" {
@@ -78,34 +78,11 @@ func createConfigIfMissing() error {
 }
 
 func initPassphrase(db *database.Db) error {
-	if db.NumberOfCredentials() > 0 {
-		return adoptExistingPassphrase(db)
-	}
-
 	passphrase, err := promptNewPassphrase()
 	if err != nil {
 		return err
 	}
 	return db.SetPassphrase(passphrase)
-}
-
-// Saved logins can only be decrypted with the passphrase they were encrypted
-// with, so a vault that already has logins must keep that passphrase.
-func adoptExistingPassphrase(db *database.Db) error {
-	fmt.Println("This vault already has saved logins. Enter the passphrase they were encrypted with (the dbPassphrase from your config file).")
-	for {
-		passphrase, err := readPasswordInput("Passphrase: ")
-		fmt.Println()
-		if err != nil {
-			return err
-		}
-
-		err = db.SetPassphrase(passphrase)
-		if !errors.Is(err, database.ErrWrongPassphrase) {
-			return err
-		}
-		fmt.Println("❌ That passphrase does not decrypt your saved logins, try again.")
-	}
 }
 
 func promptNewPassphrase() (string, error) {

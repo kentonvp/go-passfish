@@ -20,7 +20,7 @@ var addCmd = &cobra.Command{
 		}
 		defer db.Close()
 
-		passphrase, err := readVerifiedPassphrase(db)
+		key, err := unlockVault(db)
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -89,7 +89,7 @@ var addCmd = &cobra.Command{
 		creds := models.BaseCredentials{
 			Title:    login,
 			Username: username,
-			Password: passwords.Encrypt(password, passphrase),
+			Password: passwords.Encrypt(password, key),
 		}
 
 		if err := db.InsertCredentials(creds); err != nil {

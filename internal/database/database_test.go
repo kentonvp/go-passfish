@@ -1,6 +1,7 @@
 package database_test
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -223,8 +224,8 @@ func TestNewCreatesTables(t *testing.T) {
 	}
 	defer db.Close()
 
-	if _, err := db.GetPassphrase(); !errors.Is(err, database.ErrNoPassphrase) {
-		t.Error("Expected ErrNoPassphrase, got", err)
+	if hasPassphrase, err := db.HasPassphrase(); err != nil || hasPassphrase {
+		t.Error("Expected no passphrase, got", hasPassphrase, err)
 	}
 	if _, err := db.GetTitles(); err != nil {
 		t.Error("Expected nil, got", err)
@@ -239,9 +240,12 @@ func TestSetPassphrase(t *testing.T) {
 	if err := db.SetPassphrase("passphrase"); err != nil {
 		t.Error("Expected nil, got", err)
 	}
+	if hasPassphrase, err := db.HasPassphrase(); err != nil || !hasPassphrase {
+		t.Error("Expected a passphrase, got", hasPassphrase, err)
+	}
 }
 
-func TestVerifyPassphrase(t *testing.T) {
+func TestUnlock(t *testing.T) {
 	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
@@ -250,12 +254,20 @@ func TestVerifyPassphrase(t *testing.T) {
 		t.Fatal("Expected nil, got", err)
 	}
 
-	if err := db.VerifyPassphrase("passphrase"); err != nil {
-		t.Error("Expected nil, got", err)
+	key, err := db.Unlock("passphrase")
+	if err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+	again, err := db.Unlock("passphrase")
+	if err != nil {
+		t.Fatal("Expected nil, got", err)
+	}
+	if !bytes.Equal(key, again) {
+		t.Error("Expected Unlock to return the same key each time")
 	}
 }
 
-func TestVerifyWrongPassphrase(t *testing.T) {
+func TestUnlockWrongPassphrase(t *testing.T) {
 	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
@@ -264,17 +276,17 @@ func TestVerifyWrongPassphrase(t *testing.T) {
 		t.Fatal("Expected nil, got", err)
 	}
 
-	if err := db.VerifyPassphrase("wrongpass"); !errors.Is(err, database.ErrWrongPassphrase) {
+	if _, err := db.Unlock("wrongpass"); !errors.Is(err, database.ErrWrongPassphrase) {
 		t.Error("Expected ErrWrongPassphrase, got", err)
 	}
 }
 
-func TestVerifyPassphraseNotSet(t *testing.T) {
+func TestUnlockPassphraseNotSet(t *testing.T) {
 	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
 
-	if err := db.VerifyPassphrase("passphrase"); !errors.Is(err, database.ErrNoPassphrase) {
+	if _, err := db.Unlock("passphrase"); !errors.Is(err, database.ErrNoPassphrase) {
 		t.Error("Expected ErrNoPassphrase, got", err)
 	}
 }
@@ -293,7 +305,7 @@ func TestSetPassphraseMulti(t *testing.T) {
 	}
 }
 
-func TestPassphraseTableHoldsOneRow(t *testing.T) {
+func TestVaultKeyTableHoldsOneRow(t *testing.T) {
 	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
@@ -302,44 +314,13 @@ func TestPassphraseTableHoldsOneRow(t *testing.T) {
 		t.Fatal("Expected nil, got", err)
 	}
 
-	if _, err := db.Conn.Exec("insert into passphrase (id, passphrase) values (2, 'x');"); err == nil {
+	if _, err := db.Conn.Exec(`insert into vault_key (id, salt, kdf_time, kdf_memory, kdf_threads, key_check)
+		select 2, salt, kdf_time, kdf_memory, kdf_threads, key_check from vault_key;`); err == nil {
 		t.Error("Expected a constraint error, got nil")
 	}
 }
 
-func TestSetPassphraseMustDecryptSavedCredentials(t *testing.T) {
-	db, dbPath := mockDb()
-	defer cleanUp(path.Dir(dbPath))
-	defer db.Close()
-
-	if err := db.InsertCredentials(models.BaseCredentials{
-		Title:    "loginTitle",
-		Username: "user",
-		Password: passwords.Encrypt("secret", "oldpassphrase"),
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	if err := db.SetPassphrase("newpassphrase"); !errors.Is(err, database.ErrWrongPassphrase) {
-		t.Error("Expected ErrWrongPassphrase, got", err)
-	}
-
-	if err := db.SetPassphrase("oldpassphrase"); err != nil {
-		t.Error("Expected nil, got", err)
-	}
-}
-
-func TestGetPassphraseEmpty(t *testing.T) {
-	db, dbPath := mockDb()
-	defer cleanUp(path.Dir(dbPath))
-	defer db.Close()
-
-	if _, err := db.GetPassphrase(); !errors.Is(err, database.ErrNoPassphrase) {
-		t.Error("Expected ErrNoPassphrase, got", err)
-	}
-}
-
-func TestGetPassphrase(t *testing.T) {
+func TestSetPassphraseStoresSaltAndParams(t *testing.T) {
 	db, dbPath := mockDb()
 	defer cleanUp(path.Dir(dbPath))
 	defer db.Close()
@@ -348,11 +329,44 @@ func TestGetPassphrase(t *testing.T) {
 		t.Fatal("Expected nil, got", err)
 	}
 
-	encrypted, err := db.GetPassphrase()
-	if err != nil {
+	salt, params, _ := readVaultKey(t, db)
+	if len(salt) != passwords.SaltSize {
+		t.Errorf("Expected a %d-byte salt, got %d bytes", passwords.SaltSize, len(salt))
+	}
+	if params != passwords.DefaultKDFParams {
+		t.Errorf("Expected %+v, got %+v", passwords.DefaultKDFParams, params)
+	}
+}
+
+func TestVaultDoesNotStoreThePassphrase(t *testing.T) {
+	db, dbPath := mockDb()
+	defer cleanUp(path.Dir(dbPath))
+	defer db.Close()
+
+	if err := db.SetPassphrase("passphrase"); err != nil {
 		t.Fatal("Expected nil, got", err)
 	}
-	if encrypted == "passphrase" {
-		t.Error("Expected an encrypted password, got \"passphrase\"")
+
+	salt, params, keyCheck := readVaultKey(t, db)
+	decrypted, err := passwords.Decrypt(keyCheck, passwords.DeriveKey("passphrase", salt, params))
+	if err != nil {
+		t.Fatal("Expected the key check to decrypt, got", err)
 	}
+	if decrypted == "passphrase" {
+		t.Error("Expected the key check not to hold the passphrase")
+	}
+}
+
+func readVaultKey(t *testing.T, db *database.Db) ([]byte, passwords.KDFParams, string) {
+	t.Helper()
+	var (
+		salt     []byte
+		params   passwords.KDFParams
+		keyCheck string
+	)
+	if err := db.Conn.QueryRow("select salt, kdf_time, kdf_memory, kdf_threads, key_check from vault_key;").
+		Scan(&salt, &params.Time, &params.Memory, &params.Threads, &keyCheck); err != nil {
+		t.Fatal(err)
+	}
+	return salt, params, keyCheck
 }

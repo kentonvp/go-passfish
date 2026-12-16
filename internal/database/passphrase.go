@@ -12,87 +12,86 @@ var (
 	ErrWrongPassphrase  = errors.New("incorrect passphrase")
 )
 
-func (db *Db) createPassphraseTable() error {
+// keyCheckPlaintext is encrypted under the vault key to verify a passphrase,
+// so the vault never holds an encryption of the passphrase itself.
+const keyCheckPlaintext = "passfish key check"
+
+type vaultKey struct {
+	salt     []byte
+	params   passwords.KDFParams
+	keyCheck string
+}
+
+func (db *Db) createVaultKeyTable() error {
 	sqlStmt := `
-	create table if not exists passphrase (
+	create table if not exists vault_key (
 		id integer primary key check (id = 1),
-		passphrase blob not null
+		salt blob not null,
+		kdf_time integer not null,
+		kdf_memory integer not null,
+		kdf_threads integer not null,
+		key_check blob not null
 	);
 	`
 	_, err := db.Conn.Exec(sqlStmt)
 	return err
 }
 
+func (db *Db) HasPassphrase() (bool, error) {
+	_, err := db.readVaultKey()
+	if errors.Is(err, ErrNoPassphrase) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// SetPassphrase derives the vault key from passphrase with a fresh salt and
+// stores what is needed to derive and verify it again.
 func (db *Db) SetPassphrase(passphrase string) error {
-	_, err := db.GetPassphrase()
-	if err == nil {
+	hasPassphrase, err := db.HasPassphrase()
+	if err != nil {
+		return err
+	}
+	if hasPassphrase {
 		return ErrPassphraseExists
 	}
-	if !errors.Is(err, ErrNoPassphrase) {
-		return err
-	}
 
-	if err := db.checkDecryptsSavedCredentials(passphrase); err != nil {
-		return err
-	}
+	salt := passwords.NewSalt()
+	params := passwords.DefaultKDFParams
+	key := passwords.DeriveKey(passphrase, salt, params)
 
 	sqlStmt := `
-	insert into passphrase (id, passphrase) values (1, ?);
+	insert into vault_key (id, salt, kdf_time, kdf_memory, kdf_threads, key_check) values (1, ?, ?, ?, ?, ?);
 	`
-	_, err = db.Conn.Exec(sqlStmt, passwords.Encrypt(passphrase, passphrase))
+	_, err = db.Conn.Exec(sqlStmt, salt, params.Time, params.Memory, params.Threads, passwords.Encrypt(keyCheckPlaintext, key))
 	return err
 }
 
-func (db *Db) VerifyPassphrase(passphrase string) error {
-	encrypted, err := db.GetPassphrase()
+// Unlock returns the vault key if passphrase is correct.
+func (db *Db) Unlock(passphrase string) ([]byte, error) {
+	vk, err := db.readVaultKey()
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	decrypted, err := passwords.Decrypt(encrypted, passphrase)
-	if err != nil || decrypted != passphrase {
-		return ErrWrongPassphrase
+	key := passwords.DeriveKey(passphrase, vk.salt, vk.params)
+	if check, err := passwords.Decrypt(vk.keyCheck, key); err != nil || check != keyCheckPlaintext {
+		return nil, ErrWrongPassphrase
 	}
-	return nil
+	return key, nil
 }
 
-func (db *Db) GetPassphrase() (string, error) {
+func (db *Db) readVaultKey() (*vaultKey, error) {
 	sqlStmt := `
-	select passphrase from passphrase;
+	select salt, kdf_time, kdf_memory, kdf_threads, key_check from vault_key;
 	`
-	var encrypted string
-	err := db.Conn.QueryRow(sqlStmt).Scan(&encrypted)
+	var vk vaultKey
+	err := db.Conn.QueryRow(sqlStmt).Scan(&vk.salt, &vk.params.Time, &vk.params.Memory, &vk.params.Threads, &vk.keyCheck)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNoPassphrase
-	}
-	return encrypted, err
-}
-
-func (db *Db) DeletePassphrase() error {
-	sqlStmt := `
-	delete from passphrase;
-	`
-	_, err := db.Conn.Exec(sqlStmt)
-	return err
-}
-
-// Credentials saved before the passphrase table existed were encrypted with the
-// config file's dbPassphrase; accepting any other passphrase would orphan them.
-func (db *Db) checkDecryptsSavedCredentials(passphrase string) error {
-	sqlStmt := `
-	select password from credentials limit 1;
-	`
-	var encrypted string
-	err := db.Conn.QueryRow(sqlStmt).Scan(&encrypted)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+		return nil, ErrNoPassphrase
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-
-	if _, err := passwords.Decrypt(encrypted, passphrase); err != nil {
-		return ErrWrongPassphrase
-	}
-	return nil
+	return &vk, nil
 }

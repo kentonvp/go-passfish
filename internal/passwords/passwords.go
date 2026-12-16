@@ -5,7 +5,6 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/rand"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"log"
@@ -42,17 +41,8 @@ func New(length int) string {
 	return password
 }
 
-// Returns the SHA-256 hash of the input.
-func sha256Hash(input string) []byte {
-	plaintext := []byte(input)
-	h := sha256.Sum256(plaintext)
-	return h[:]
-}
-
-// Encrypts the plaintext using the passphrase using AES256. Returns a string of the ciphertext.
-func Encrypt(plaintext string, passphrase string) string {
-	key := sha256Hash(passphrase)
-
+// Encrypts the plaintext with the 256-bit key using AES-GCM. Returns a string of the ciphertext.
+func Encrypt(plaintext string, key []byte) string {
 	// Code taken from: https://dev.to/breda/secret-key-encryption-with-go-using-aes-316d
 	aes, err := aes.NewCipher(key)
 	if err != nil {
@@ -80,10 +70,8 @@ func Encrypt(plaintext string, passphrase string) string {
 	return string(ciphertext)
 }
 
-// Decrypts the ciphertext. Returns plaintext as a string.
-func Decrypt(ciphertext string, passphrase string) (string, error) {
-	key := sha256Hash(passphrase)
-
+// Decrypts the ciphertext with the 256-bit key. Returns plaintext as a string.
+func Decrypt(ciphertext string, key []byte) (string, error) {
 	aes, err := aes.NewCipher(key)
 	if err != nil {
 		return "", fmt.Errorf("creating cipher: %w", err)

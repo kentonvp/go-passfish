@@ -72,7 +72,7 @@ func (db *Db) CreateTables() error {
 		return err
 	}
 
-	if err := db.createPassphraseTable(); err != nil {
+	if err := db.createVaultKeyTable(); err != nil {
 		return err
 	}
 
