@@ -15,6 +15,13 @@ import (
 
 const testPassphrase = "correct horse battery"
 
+// A developer's environment could force colors into piped output, which would
+// break assertions on plain text. The CLI subprocesses inherit this.
+func init() {
+	os.Setenv("CLICOLOR_FORCE", "0")
+	os.Setenv("TTY_FORCE", "0")
+}
+
 type seededLogin struct {
 	title, username, password string
 	lastUsed                  time.Time
@@ -201,13 +208,10 @@ func TestGoSuggestsCloseLogins(t *testing.T) {
 	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
 	cfgPath, _ := newInitializedTestVault(t, githubLogin)
 
-	res := runCLI(t, "githb\n", "go", "--config", cfgPath)
+	res := runCLI(t, "", "go", "--config", cfgPath, "githb")
 
-	if !strings.Contains(res.output, `✗ No login named "githb"`) {
-		t.Errorf("output does not report the missing login:\n%s", res.output)
-	}
-	if !strings.Contains(res.output, "Did you mean github") {
-		t.Errorf("output does not suggest github:\n%s", res.output)
+	if !strings.Contains(res.output, `✗ No login named "githb". Did you mean github?`) {
+		t.Errorf("output does not report the missing login and suggest github:\n%s", res.output)
 	}
 }
 
@@ -335,6 +339,65 @@ func TestInitSetsPassphraseFromPipedInput(t *testing.T) {
 	defer v.Close()
 	if err := v.Unlock(testPassphrase); err != nil {
 		t.Errorf("Unlock() with the new passphrase = %v", err)
+	}
+}
+
+func TestGoCopiesNamedLoginWithoutAsking(t *testing.T) {
+	copied := fakeClipboard(t)
+	t.Setenv("PASSFISH_PASSPHRASE", testPassphrase)
+	cfgPath, _ := newInitializedTestVault(t, githubLogin, seededLogin{"gitlab", "bob", "pw-gitlab", day(2025)})
+
+	res := runCLI(t, "", "go", "--config", cfgPath, "github")
+
+	if res.exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
+	}
+	if strings.Contains(res.output, "Copy which login?") {
+		t.Errorf("go asked for a login it was given:\n%s", res.output)
+	}
+	if got := copied(); got != githubLogin.password {
+		t.Errorf("clipboard = %q, want %q", got, githubLogin.password)
+	}
+}
+
+func TestRemoveByArgumentDoesNotConfirmWhenPiped(t *testing.T) {
+	cfgPath, dbPath := newInitializedTestVault(t, githubLogin)
+
+	res := runCLI(t, "", "remove", "--config", cfgPath, "github")
+
+	if res.exitCode != 0 {
+		t.Fatalf("exit code = %d, want 0; output:\n%s", res.exitCode, res.output)
+	}
+	if strings.Contains(res.output, "Remove github?") {
+		t.Errorf("remove asked for confirmation with piped input:\n%s", res.output)
+	}
+	if !strings.Contains(res.output, "✓ Removed github") {
+		t.Errorf("output does not report the removal:\n%s", res.output)
+	}
+	assertLoginExists(t, dbPath, "github", false)
+}
+
+func TestPipedPassphraseIsNeverEchoedBack(t *testing.T) {
+	fakeClipboard(t)
+	withoutPassphraseEnv(t)
+	cfgPath, _ := newInitializedTestVault(t, githubLogin)
+	runs := []struct {
+		stdin string
+		args  []string
+	}{
+		{"githb\n" + testPassphrase + "\n", []string{"go", "--config", cfgPath}},
+		{testPassphrase + "\n", []string{"go", "--config", cfgPath, "githb"}},
+		{testPassphrase + "\n", []string{"go", "--config", cfgPath}},
+	}
+	for _, run := range runs {
+		res := runCLI(t, run.stdin, run.args...)
+
+		if res.exitCode != 1 {
+			t.Errorf("%v: exit code = %d, want 1; output:\n%s", run.args, res.exitCode, res.output)
+		}
+		if strings.Contains(res.output, testPassphrase) {
+			t.Errorf("%v: output contains the passphrase:\n%s", run.args, res.output)
+		}
 	}
 }
 

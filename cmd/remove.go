@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"passfish/internal/ui"
-	"passfish/internal/vault"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
 
 var removeCmd = &cobra.Command{
-	Use:   "remove",
+	Use:   "remove [login]",
 	Short: "Remove a login",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		v, err := openVault()
@@ -19,9 +19,12 @@ var removeCmd = &cobra.Command{
 		}
 		defer v.Close()
 
-		toRemove, err := cmd.Flags().GetString("login")
+		filter, err := cmd.Flags().GetString("login")
 		if err != nil {
 			return err
+		}
+		if filter == "" {
+			filter = strings.Join(args, " ")
 		}
 
 		logins, err := v.Logins()
@@ -32,29 +35,28 @@ var removeCmd = &cobra.Command{
 			return errors.New("no logins to remove")
 		}
 
-		for {
-			if toRemove == "" {
-				if toRemove, err = ui.Input("Remove which login?", vault.ValidateRequired); err != nil {
-					return err
-				}
-			}
-
-			err := v.Remove(toRemove)
-			if errors.Is(err, vault.ErrNotFound) {
-				matches, err := v.Search(toRemove, 3)
-				if err != nil {
-					return err
-				}
-				ui.Error(noLoginNamedError(toRemove, matches))
-				toRemove = ""
-				continue
-			}
-			if err != nil {
-				return fmt.Errorf("could not remove %q: %w", toRemove, err)
-			}
-			ui.Success("Removed %s", ui.Bold(toRemove))
-			return nil
+		title, err := ui.Pick("Remove which login?", loginRows(logins), filter)
+		if err != nil {
+			return err
 		}
+
+		// Piped input never confirms, so scripts keep working as before.
+		if ui.Interactive() {
+			confirmed, err := ui.Confirm(fmt.Sprintf("Remove %s?", title))
+			if err != nil {
+				return err
+			}
+			if !confirmed {
+				ui.Hint("Kept %s", title)
+				return nil
+			}
+		}
+
+		if err := v.Remove(title); err != nil {
+			return fmt.Errorf("could not remove %q: %w", title, err)
+		}
+		ui.Success("Removed %s", ui.Bold(title))
+		return nil
 	},
 }
 

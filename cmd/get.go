@@ -1,11 +1,9 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
 	"passfish/internal/clipboard"
 	"passfish/internal/ui"
-	"passfish/internal/vault"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -14,7 +12,7 @@ import (
 var errNoLogins = fmt.Errorf("no logins yet. Add one with `%s add`", AppName)
 
 var goCmd = &cobra.Command{
-	Use:   "go",
+	Use:   "go [login]",
 	Short: "Copy a login's password",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		v, err := openVault()
@@ -31,48 +29,27 @@ var goCmd = &cobra.Command{
 			return errNoLogins
 		}
 
-		var login string
-		for {
-			if login, err = ui.Input("Copy which login?", vault.ValidateRequired); err != nil {
-				return err
-			}
-			_, err = v.Find(login)
-			if err == nil {
-				break
-			}
-			if !errors.Is(err, vault.ErrNotFound) {
-				return err
-			}
-			matches, err := v.Search(login, 3)
-			if err != nil {
-				return err
-			}
-			ui.Error(noLoginNamedError(login, matches))
+		title, err := ui.Pick("Copy which login?", loginRows(logins), strings.Join(args, " "))
+		if err != nil {
+			return err
 		}
 
 		if err := unlockVault(v); err != nil {
 			return err
 		}
 
-		found, password, err := v.Reveal(login)
+		login, password, err := v.Reveal(title)
 		if err != nil {
 			return err
 		}
 		if err := clipboard.Copy(password); err != nil {
 			return fmt.Errorf("couldn't copy the password to the clipboard: %w", err)
 		}
-		ui.Success("Copied %s %s", ui.Bold(found.Title), ui.Faint("· user "+found.Username))
+		ui.Success("Copied %s %s", ui.Bold(login.Title), ui.Faint("· user "+login.Username))
 		return nil
 	},
 }
 
 func init() {
 	rootCmd.AddCommand(goCmd)
-}
-
-func noLoginNamedError(title string, suggestions []string) error {
-	if len(suggestions) == 0 {
-		return fmt.Errorf("no login named %q", title)
-	}
-	return fmt.Errorf("no login named %q. Did you mean %s?", title, strings.Join(suggestions, ", "))
 }
