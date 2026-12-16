@@ -2,6 +2,9 @@ package database
 
 import (
 	"database/sql"
+	"fmt"
+	"log"
+	"os"
 
 	_ "github.com/mattn/go-sqlite3"
 )
@@ -13,6 +16,10 @@ type Db struct {
 
 // New creates a new database connection obviously.
 func New(dbPath string) (*Db, error) {
+	if err := restrictToOwner(dbPath); err != nil {
+		return nil, err
+	}
+
 	dbConn, err := sql.Open("sqlite3", dbPath)
 	if err != nil {
 		return nil, err
@@ -28,6 +35,31 @@ func New(dbPath string) (*Db, error) {
 	}
 
 	return &db, nil
+}
+
+// SQLite gives journal and WAL files the database file's mode, so restricting
+// the vault file covers them too.
+func restrictToOwner(dbPath string) error {
+	f, err := os.OpenFile(dbPath, os.O_RDONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	mode := info.Mode().Perm()
+	if mode&0o077 == 0 {
+		return nil
+	}
+
+	if err := f.Chmod(0o600); err != nil {
+		return fmt.Errorf("restricting %s to its owner: %w", dbPath, err)
+	}
+	log.Printf("⚠️  %s was accessible to other users (mode %#o); restricted it to 0600.", dbPath, mode)
+	return nil
 }
 
 // Closes the database connection.
