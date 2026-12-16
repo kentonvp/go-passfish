@@ -34,15 +34,15 @@ var listCmd = &cobra.Command{
 			creds = append(creds, *cred)
 		}
 
-    // Display logins sorted by most recently accessed.
-    fmt.Println("🕰️ Displaying logins sorted by most recently accessed.")
+		// Display logins sorted by most recently accessed.
+		fmt.Println("🕰️ Displaying logins sorted by most recently accessed.")
 
-    // Sort creds by their last accessed time.
-    sort.Slice(creds, func(i int, j int) bool {
-      return creds[i].LastAccessed.Compare(creds[j].LastAccessed) > 0
-    })
+		// Sort creds by their last accessed time.
+		sort.Slice(creds, func(i int, j int) bool {
+			return creds[i].LastAccessed.Compare(creds[j].LastAccessed) > 0
+		})
 
-    // Display the logins.
+		// Display the logins.
 		for i, cred := range creds {
 			fmt.Printf("%3d | %s | %s | %s\n",
 				i,
