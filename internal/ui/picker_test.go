@@ -285,6 +285,17 @@ func TestPickPlainSuggestsAndAsksAgainAtATerminal(t *testing.T) {
 	}
 }
 
+func TestPickPlainSuggestsLoginForSwappedLetters(t *testing.T) {
+	_, errOut := withPipedInput(t, "github\n")
+
+	if _, err := Pick("Copy which login?", testRows, "gihtub"); err != nil {
+		t.Fatal(err)
+	}
+	if want := "✗ No login named \"gihtub\". Did you mean github?\n"; !strings.HasPrefix(errOut.String(), want) {
+		t.Errorf("stderr = %q, want it to start with %q", errOut.String(), want)
+	}
+}
+
 func TestPickPlainReportsUnknownFilter(t *testing.T) {
 	_, errOut := withPipedInput(t, "github\n")
 

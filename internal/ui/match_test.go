@@ -71,6 +71,36 @@ func TestMatchTitlesMatchesLettersInOrderOnly(t *testing.T) {
 	}
 }
 
+func TestMatchTitlesAllowsOneTypo(t *testing.T) {
+	rows := rowsTitled("github", "aws-prod")
+
+	tests := []struct {
+		filter string
+		want   []string
+	}{
+		{"gihtub", []string{"github"}},
+		{"gothub", []string{"github"}},
+		{"giithub", []string{"github"}},
+		{"gitjh", []string{"github"}},
+		{"aws-prdo", []string{"aws-prod"}},
+		{"gihtbu", nil},
+		{"gti", nil},
+	}
+	for _, tt := range tests {
+		if got := matchedTitles(rows, tt.filter); !slices.Equal(got, tt.want) {
+			t.Errorf("matches for %q = %v, want %v", tt.filter, got, tt.want)
+		}
+	}
+}
+
+func TestMatchTitlesRanksTyposLast(t *testing.T) {
+	rows := rowsTitled("github", "go-to-hub")
+
+	if got := matchedTitles(rows, "gothub"); !slices.Equal(got, []string{"go-to-hub", "github"}) {
+		t.Errorf("matches for gothub = %v, want [go-to-hub github]", got)
+	}
+}
+
 func TestMatchTitlesWithEmptyFilterKeepsEveryRow(t *testing.T) {
 	rows := rowsTitled("gitlab", "aws-prod", "github")
 
