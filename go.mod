@@ -8,7 +8,6 @@ require (
 	charm.land/lipgloss/v2 v2.1.1
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/mattn/go-sqlite3 v1.14.22
-	github.com/sahilm/fuzzy v0.1.3
 	github.com/spf13/cobra v1.8.0
 	golang.org/x/crypto v0.33.0
 	golang.org/x/term v0.29.0

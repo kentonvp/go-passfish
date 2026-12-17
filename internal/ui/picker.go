@@ -8,7 +8,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/sahilm/fuzzy"
 )
 
 // Row is one choice in the picker.
@@ -150,16 +149,7 @@ func (p picker) renderRow(row Row, selected bool) string {
 }
 
 func (p *picker) refilter() {
-	p.matches = make([]int, 0, len(p.rows))
-	if p.filter == "" {
-		for i := range p.rows {
-			p.matches = append(p.matches, i)
-		}
-	} else {
-		for _, match := range fuzzy.FindFrom(p.filter, rowTitles(p.rows)) {
-			p.matches = append(p.matches, match.Index)
-		}
-	}
+	p.matches = matchTitles(p.rows, p.filter)
 	p.cursor, p.offset = 0, 0
 }
 
@@ -213,26 +203,16 @@ func rowTitled(rows []Row, title string) (string, bool) {
 
 func noRowNamed(name string, rows []Row) error {
 	var suggested []string
-	for _, match := range fuzzy.FindFrom(name, rowTitles(rows)) {
+	for _, i := range matchTitles(rows, name) {
 		if len(suggested) == suggestions {
 			break
 		}
-		suggested = append(suggested, match.Str)
+		suggested = append(suggested, rows[i].Title)
 	}
 	if len(suggested) == 0 {
 		return fmt.Errorf("no login named %q", name)
 	}
 	return fmt.Errorf("no login named %q. Did you mean %s?", name, strings.Join(suggested, ", "))
-}
-
-type rowTitles []Row
-
-func (r rowTitles) String(i int) string {
-	return r[i].Title
-}
-
-func (r rowTitles) Len() int {
-	return len(r)
 }
 
 func padRight(s string, width int) string {
