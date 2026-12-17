@@ -1,159 +1,138 @@
-# Password Manager Project Specification
+# passfish
 
-## Overview
+A local, single-binary command-line password manager written in Go. Passwords
+are encrypted with a key derived from your passphrase and stored in a SQLite
+file on your machine. Nothing leaves your computer.
 
-The goal of this project is to develop a secure and user-friendly password manager application for local use. The application should allow users to store, retrieve, and manage their passwords and other sensitive information in an encrypted format. The password manager should be designed as a single executable file that can be easily distributed and used on different systems.
+## Install
 
-## Functional Requirements
+Requires Go 1.27 or newer and a C compiler (the SQLite driver uses cgo).
 
-1. **User Authentication**:
+```sh
+git clone https://github.com/kentonvp/go-passfish
+cd go-passfish
+go build -o passfish .
+```
 
-- [ ] The application should prompt the user to set a master password during the initial setup.
-- [ ] Subsequent launches should require the user to enter the correct master password for authentication.
-- [x] Implement a secure key derivation function (e.g., Argon2, scrypt, or PBKDF2) to derive an encryption key from the master password.
+Move the `passfish` binary somewhere on your `PATH`.
 
-2. **Password Management**:
+## Quick start
 
-- [x] Allow users to add new password entries, including the website/service name, username, and password.
-- [x] Provide functionality to view, update, and delete existing password entries.
-- [x] Implement a search feature to quickly find password entries.
-- [x] Support copying passwords to the clipboard with a single action (e.g., a keyboard shortcut or button click).
+```sh
+passfish init                  # create the config and set your passphrase
+passfish add                   # add a login (prompts for anything missing)
+passfish go github             # copy a password to the clipboard
+passfish list                  # show all logins
+```
 
-3. **Password Generation**:
+## Commands
 
-- [x] Include a password generation feature that allows users to generate strong, random passwords based on customizable rules (e.g., length, character sets, etc.).
+| Command | What it does |
+| --- | --- |
+| `passfish` | Print the config and database paths in use |
+| `passfish init` | Create the config file and set the passphrase (8+ characters) |
+| `passfish add` | Add a login: name, username, password |
+| `passfish go [login]` | Copy a login's password to the clipboard |
+| `passfish list` | Show logins in a table |
+| `passfish search <terms>` | Find logins matching the terms |
+| `passfish remove [login]` | Remove a login |
 
-4. **Password Strength Checking**:
+`go` and `remove` open an interactive picker. Pass a name to pre-fill the
+filter, and mistyped names with a single typo still match.
 
-- [ ] Implement a password strength checker that evaluates the strength of user-provided passwords and provides feedback.
+### `add` flags
 
-5. **Data Encryption**:
+| Flag | Description |
+| --- | --- |
+| `-l`, `--login` | Login name |
+| `-u`, `--username` | Username |
+| `-c`, `--create` | Generate a password instead of prompting for one |
+| `-N`, `--password-length` | Length of the generated password (default 16) |
 
-- [x] Use a secure encryption algorithm like AES-256 or ChaCha20-Poly1305 to encrypt the password data before storing it.
-- [x] Ensure that the encryption key is securely derived from the master password and is not stored in plain text.
+If you leave the password prompt empty, passfish generates one and copies it to
+the clipboard.
 
-6. **Data Storage**:
+### `remove` flags
 
-- [x] Store the encrypted password data in a local file or an embedded database (e.g., BoltDB).
-- [x] Implement functions to read and write the encrypted data securely.
+| Flag | Description |
+| --- | --- |
+| `-l`, `--login` | Login to remove |
 
-7. **User Interface**:
+### Global flags
 
-- [ ] Develop a command-line interface (CLI) or a graphical user interface (GUI) using Go's standard library or third-party libraries like `fyne` or `gocui`.
-- [ ] Ensure that the user interface is intuitive, responsive, and user-friendly.
+| Flag | Description |
+| --- | --- |
+| `--config` | Config file (default `~/.config/passfish/passfish.yaml`) |
+| `--version` | Print the version |
 
-8. **Portability**:
+Prompts and the picker are drawn on stderr, so command output stays clean to
+pipe.
 
-- [ ] Package the application as a single executable file that can be easily distributed and run on different systems without additional dependencies.
+## Configuration
 
-## Non-Functional Requirements
+`passfish init` writes the config file with mode `0600`:
 
-1. **Security**:
+```yaml
+dbPath: /Users/you/.config/passfish/passfish.db
+```
 
-- [ ] Adhere to best practices for secure coding, input validation, and error handling.
-- [ ] Implement secure key storage and key derivation techniques.
-- [ ] Ensure that the application follows relevant data protection and privacy regulations.
+Point `dbPath` somewhere else to keep the vault elsewhere. Older versions also
+stored `dbPassphrase` here in plain text. passfish no longer reads it, and
+`init` warns you to delete the line.
 
-2. **Performance**:
+## Security
 
-- [ ] Optimize the application for efficient memory usage and fast response times.
-- [ ] Implement caching or indexing techniques if necessary for large datasets.
+- **Key derivation:** Argon2id (3 passes, 64 MiB, 4 threads) with a random
+  16-byte salt. The cost parameters are stored with the vault, so the defaults
+  can be raised later.
+- **Encryption:** AES-256-GCM with a random nonce per password. The key is never
+  stored. A key-check value in the database tells passfish whether your
+  passphrase was right.
+- **Generated passwords** use `crypto/rand`.
+- **File permissions:** the vault file is created and kept at `0600`.
 
-3. **Testability**:
+What it doesn't protect:
 
-- [ ] Write comprehensive unit tests for the encryption, data storage, and password management functions.
-- [ ] Ensure that the application is thoroughly tested with different scenarios and edge cases.
+- Only passwords are encrypted. Login names and usernames are stored in
+  plaintext in the SQLite file.
+- Clipboard contents are not cleared after copying.
+- There is no password strength checker yet.
+- Anyone who can run code as you while the vault is unlocked can read it.
 
-4. **Maintainability**:
+## Platform support
 
-- [ ] Follow clean coding practices and write well-documented code.
-- [ ] Organize the codebase into separate packages or modules for better maintainability.
+Everything works on any platform Go and SQLite support, except copying to the
+clipboard, which shells out to `pbcopy` and so works only on macOS for now.
 
-5. **Extensibility**:
+## Development
 
-- [ ] Design the application with extensibility in mind, allowing for future enhancements or integrations (e.g., cloud storage, synchronization across devices, etc.).
+```sh
+go build ./...
+go test ./...
+gofmt -l .        # must print nothing; CI fails on unformatted files
+```
 
-## Technical Details
+CI (`.github/workflows/go.yml`) checks formatting, builds, and runs the tests on
+every push and pull request to `main`.
 
-1. **Programming Language**: Go (Golang)
+| Path | Purpose |
+| --- | --- |
+| `cmd/` | Cobra commands |
+| `internal/vault` | Business logic: unlocking, adding, finding, removing logins |
+| `internal/database` | SQLite storage |
+| `internal/passwords` | Password generation, Argon2id, AES-GCM |
+| `internal/config` | YAML config file |
+| `internal/ui` | Prompts, picker, table and styled output (Bubble Tea, huh, lipgloss) |
+| `internal/clipboard` | Clipboard access |
 
-2. **Project Structure**:
+## Roadmap
 
-- Use Go modules for dependency management.
-- Organize the codebase into separate packages (e.g., `main`, `manager`, `crypto`, `ui`).
+- [ ] Password strength checker
+- [ ] Clipboard support beyond macOS, and clearing after a timeout
+- [ ] Update an existing login (add currently refuses duplicates)
+- [ ] Prebuilt release binaries
+- [ ] Encrypt login names and usernames
 
-3. **Version Control**:
+## License
 
-- [github.com/kentonvp/go-passfish](github.com/kentonvp/go-passfish)
-
-4. **Documentation**:
-
-- Document the project thoroughly, including instructions for installation, usage, and development.
-
-- Use code comments to explain the functionality and purpose of different components.
-
-5. **Development Environment**:
-
-- Go (version 1.22.2)
-- Provide instructions for setting up the development environment.
-
-6. **Build and Distribution**:
-
-- Use Go's built-in tooling to create a single executable file for the application.
-- Consider creating an installer or setup wizard for easier distribution and installation.
-
-7. **Third-Party Libraries**:
-
-- Specify any third-party libraries or dependencies required for the project, along with their versions and licenses.
-
-8. **Continuous Integration and Deployment**:
-
-- Set up a continuous integration (CI) pipeline for automated testing and building.
-- Consider implementing a continuous deployment (CD) process for releasing new versions of the application.
-
-9. **Security Updates and Maintenance**:
-
-- Establish a process for regularly updating the application with bug fixes, security patches, and new features.
-- Stay informed about the latest security best practices and update the application accordingly.
-
-## Project Timeline and Milestones
-
-1. **Project Planning and Setup**:
-
-- Define detailed requirements and specifications.
-- Set up the project structure and development environment.
-- Establish version control and documentation practices.
-
-2. **Core Functionality Implementation**:
-
-- Implement user authentication and key derivation.
-- Develop password management features (add, view, update, delete, search).
-- Implement data encryption and storage mechanisms.
-
-3. **User Interface Development**:
-
-- Design and implement the command-line interface (CLI) or graphical user interface (GUI).
-- Integrate the user interface with the core functionality.
-
-4. **Additional Features Implementation**:
-
-- Implement password generation and strength checking features.
-- Add any other desired features or enhancements.
-
-5. **Testing and Debugging**:
-
-- Write comprehensive unit tests.
-- Thoroughly test the application with different scenarios and edge cases.
-- Debug and fix any issues identified during testing.
-
-6. **Packaging and Distribution**:
-
-- Create a single executable file for the application.
-- Develop an installer or setup wizard (if required).
-- Prepare documentation and release notes.
-
-7. **Project Deployment and Maintenance**:
-
-- Deploy the initial version of the application.
-- Establish processes for security updates, bug fixes, and feature enhancements.
-- Continuously monitor and maintain the application.
+See [LICENSE](LICENSE).
