@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -80,6 +81,10 @@ func (p picker) Init() tea.Cmd {
 }
 
 func (p picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		p.typeText(pastedName(paste.Content))
+		return p, nil
+	}
 	key, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return p, nil
@@ -105,10 +110,7 @@ func (p picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			p.refilter()
 		}
 	default:
-		if key.Text != "" {
-			p.filter += key.Text
-			p.refilter()
-		}
+		p.typeText(key.Text)
 	}
 	return p, nil
 }
@@ -146,6 +148,24 @@ func (p picker) renderRow(row Row, selected bool) string {
 		title = Bold(title)
 	}
 	return "  " + marker + title + "  " + detail + "  " + Faint(row.Meta)
+}
+
+func (p *picker) typeText(text string) {
+	if text != "" {
+		p.filter += text
+		p.refilter()
+	}
+}
+
+// pastedName drops the line break that usually comes with a copied name, and
+// any other control characters, which the filter can't show.
+func pastedName(content string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(content))
 }
 
 func (p *picker) refilter() {

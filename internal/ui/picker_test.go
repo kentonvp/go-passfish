@@ -99,6 +99,29 @@ func TestPickerFiltersAsYouType(t *testing.T) {
 	}
 }
 
+func TestPickerAddsPastedTextToFilter(t *testing.T) {
+	p, _ := press(t, newPicker("Copy which login?", testRows, ""), typeText("a")...)
+
+	model, _ := p.Update(tea.PasteMsg{Content: "ws-prod\r\n"})
+	p = model.(picker)
+
+	if p.filter != "aws-prod" {
+		t.Errorf("filter = %q, want aws-prod", p.filter)
+	}
+	if got := titles(p); len(got) != 1 || got[0] != "aws-prod" {
+		t.Errorf("matches = %v, want [aws-prod]", got)
+	}
+}
+
+func TestPickerIgnoresBlankPaste(t *testing.T) {
+	model, _ := newPicker("Copy which login?", testRows, "git").Update(tea.PasteMsg{Content: " \n\t"})
+	p := model.(picker)
+
+	if p.filter != "git" {
+		t.Errorf("filter = %q, want git", p.filter)
+	}
+}
+
 func TestPickerFilterIgnoresCase(t *testing.T) {
 	p, _ := press(t, newPicker("Copy which login?", testRows, ""), typeText("GIT")...)
 
