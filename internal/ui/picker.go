@@ -37,7 +37,7 @@ func Pick(title string, rows []Row, filter string) (string, error) {
 		return pickPlain(title, rows, filter)
 	}
 
-	final, err := tea.NewProgram(newPicker(title, rows, filter)).Run()
+	final, err := tea.NewProgram(newPicker(title, rows, filter), tea.WithOutput(stderr)).Run()
 	if errors.Is(err, tea.ErrInterrupted) {
 		return "", ErrCancelled
 	}

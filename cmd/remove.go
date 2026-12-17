@@ -41,7 +41,7 @@ var removeCmd = &cobra.Command{
 		}
 
 		// Piped input never confirms, so scripts keep working as before.
-		if ui.Interactive() {
+		if ui.InputIsTerminal() {
 			confirmed, err := ui.Confirm(fmt.Sprintf("Remove %s?", title))
 			if err != nil {
 				return err

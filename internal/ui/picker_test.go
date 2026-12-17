@@ -218,15 +218,18 @@ func TestPickReturnsExactFilterWithoutAsking(t *testing.T) {
 }
 
 func TestPickPlainReadsName(t *testing.T) {
-	out, _ := withPipedInput(t, "gitlab\n")
+	out, errOut := withPipedInput(t, "gitlab\n")
 
 	got, err := Pick("Copy which login?", testRows, "")
 
 	if err != nil || got != "gitlab" {
 		t.Errorf("Pick() = %q, %v; want gitlab, nil", got, err)
 	}
-	if out.String() != "Copy which login? " {
-		t.Errorf("stdout = %q, want the prompt", out.String())
+	if errOut.String() != "Copy which login? " {
+		t.Errorf("stderr = %q, want the prompt", errOut.String())
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing", out.String())
 	}
 }
 
@@ -238,8 +241,8 @@ func TestPickPlainNeverEchoesUnmatchedPipedInput(t *testing.T) {
 	if !errors.Is(err, errUnmatchedInput) {
 		t.Errorf("Pick() error = %v, want errUnmatchedInput", err)
 	}
-	if errOut.Len() != 0 {
-		t.Errorf("stderr = %q, want nothing", errOut.String())
+	if want := "Copy which login? "; errOut.String() != want {
+		t.Errorf("stderr = %q, want only the prompt %q", errOut.String(), want)
 	}
 }
 
@@ -254,7 +257,7 @@ func TestPickPlainSuggestsAndAsksAgainAtATerminal(t *testing.T) {
 	if err != nil || got != "github" {
 		t.Errorf("Pick() = %q, %v; want github, nil", got, err)
 	}
-	if want := "✗ No login named \"githb\". Did you mean github?\n"; errOut.String() != want {
+	if want := "Copy which login? ✗ No login named \"githb\". Did you mean github?\nCopy which login? "; errOut.String() != want {
 		t.Errorf("stderr = %q, want %q", errOut.String(), want)
 	}
 }
@@ -267,7 +270,7 @@ func TestPickPlainReportsUnknownFilter(t *testing.T) {
 	if err != nil || got != "github" {
 		t.Errorf("Pick() = %q, %v; want github, nil", got, err)
 	}
-	if want := "✗ No login named \"does-not-exist\"\n"; errOut.String() != want {
+	if want := "✗ No login named \"does-not-exist\"\nRemove which login? "; errOut.String() != want {
 		t.Errorf("stderr = %q, want %q", errOut.String(), want)
 	}
 }

@@ -27,7 +27,7 @@ func requireNonEmpty(s string) error {
 }
 
 func TestInputReadsSuccessiveLines(t *testing.T) {
-	out, _ := withPipedInput(t, "github\nmockuser\n")
+	out, errOut := withPipedInput(t, "github\nmockuser\n")
 
 	login, err := Input("Login", nil)
 	if err != nil {
@@ -41,8 +41,11 @@ func TestInputReadsSuccessiveLines(t *testing.T) {
 	if login != "github" || username != "mockuser" {
 		t.Errorf("got %q, %q; want github, mockuser", login, username)
 	}
-	if got, want := out.String(), "Login: Username: "; got != want {
-		t.Errorf("stdout = %q, want %q", got, want)
+	if got, want := errOut.String(), "Login: Username: "; got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing", out.String())
 	}
 }
 
@@ -88,15 +91,18 @@ func TestPasswordReadsLine(t *testing.T) {
 }
 
 func TestNewSecretReadsEntryAndConfirmation(t *testing.T) {
-	out, _ := withPipedInput(t, "s3cret pass\ns3cret pass\n")
+	out, errOut := withPipedInput(t, "s3cret pass\ns3cret pass\n")
 
 	got, err := NewSecret("Password", nil)
 
 	if err != nil || got != "s3cret pass" {
 		t.Errorf("NewSecret() = %q, %v; want s3cret pass, nil", got, err)
 	}
-	if want := "Password: Confirm password: "; out.String() != want {
-		t.Errorf("stdout = %q, want %q", out.String(), want)
+	if want := "Password: Confirm password: "; errOut.String() != want {
+		t.Errorf("stderr = %q, want %q", errOut.String(), want)
+	}
+	if out.Len() != 0 {
+		t.Errorf("stdout = %q, want nothing", out.String())
 	}
 }
 
@@ -127,15 +133,15 @@ func TestNewSecretAsksAgainWhenInvalid(t *testing.T) {
 }
 
 func TestNewSecretReturnsEmptyWithoutConfirmation(t *testing.T) {
-	out, _ := withPipedInput(t, "\n")
+	_, errOut := withPipedInput(t, "\n")
 
 	got, err := NewSecret("Password", nil)
 
 	if err != nil || got != "" {
 		t.Errorf("NewSecret() = %q, %v; want empty, nil", got, err)
 	}
-	if strings.Contains(out.String(), "Confirm") {
-		t.Errorf("stdout = %q, want no confirmation prompt", out.String())
+	if strings.Contains(errOut.String(), "Confirm") {
+		t.Errorf("stderr = %q, want no confirmation prompt", errOut.String())
 	}
 }
 

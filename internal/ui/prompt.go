@@ -138,7 +138,12 @@ func confirmTitle(title string) string {
 
 // runForm runs groups as one huh form. The form erases itself when done.
 func runForm(groups ...*huh.Group) error {
-	err := huh.NewForm(groups...).WithTheme(theme).WithKeyMap(formKeyMap()).WithShowHelp(false).Run()
+	err := huh.NewForm(groups...).
+		WithTheme(theme).
+		WithKeyMap(formKeyMap()).
+		WithShowHelp(false).
+		WithOutput(stderr).
+		Run()
 	if errors.Is(err, huh.ErrUserAborted) {
 		return ErrCancelled
 	}
@@ -153,7 +158,7 @@ func formKeyMap() *huh.KeyMap {
 }
 
 func printAnswer(title, value string) {
-	printLine(stdout, "  "+Bold(title)+" "+value)
+	printLine(stderr, "  "+Bold(title)+" "+value)
 }
 
 func plainInput(title string, validate func(string) error) (string, error) {
