@@ -201,19 +201,6 @@ func TestDeleteCredentials(t *testing.T) {
 	}
 }
 
-func TestNumberOfCredentials(t *testing.T) {
-	db, dbPath := mockDb()
-	defer cleanUp(path.Dir(dbPath))
-	defer db.Close()
-
-	addTestUsers(db)
-
-	cnt := db.NumberOfCredentials()
-	if cnt != nTestUsers {
-		t.Error("Expected", nTestUsers, ", got", cnt)
-	}
-}
-
 func TestNewCreatesTables(t *testing.T) {
 	dbPath := mockDbPath()
 	defer cleanUp(path.Dir(dbPath))

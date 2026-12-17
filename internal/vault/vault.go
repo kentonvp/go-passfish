@@ -19,6 +19,7 @@ var (
 	ErrExists             = errors.New("login already exists")
 	ErrPassphraseTooShort = errors.New("passphrase must be at least " + strconv.Itoa(minPassphraseLength) + " characters")
 	ErrEmpty              = errors.New("value cannot be empty")
+	ErrInvalidLength      = errors.New("password length must be at least 1")
 )
 
 const minPassphraseLength = 8
@@ -83,6 +84,9 @@ func ValidateRequired(value string) error {
 	return nil
 }
 
-func GeneratePassword(length int) string {
-	return passwords.New(length)
+func GeneratePassword(length int) (string, error) {
+	if length < 1 {
+		return "", ErrInvalidLength
+	}
+	return passwords.New(length), nil
 }

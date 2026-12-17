@@ -124,7 +124,16 @@ func TestValidateRequired(t *testing.T) {
 }
 
 func TestGeneratePasswordLength(t *testing.T) {
-	if got := len(GeneratePassword(24)); got != 24 {
-		t.Errorf("len(GeneratePassword(24)) = %d, want 24", got)
+	password, err := GeneratePassword(24)
+	if err != nil || len(password) != 24 {
+		t.Errorf("GeneratePassword(24) = %q, %v, want 24 characters", password, err)
+	}
+}
+
+func TestGeneratePasswordRejectsNonPositiveLength(t *testing.T) {
+	for _, length := range []int{0, -5} {
+		if _, err := GeneratePassword(length); !errors.Is(err, ErrInvalidLength) {
+			t.Errorf("GeneratePassword(%d) error = %v, want ErrInvalidLength", length, err)
+		}
 	}
 }

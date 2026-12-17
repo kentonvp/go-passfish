@@ -184,3 +184,12 @@ func TestSearchRanksClosestFirst(t *testing.T) {
 		t.Errorf("Search() = %v, want %v", matches, want)
 	}
 }
+
+func TestAddRejectsEmptyValues(t *testing.T) {
+	v := newUnlockedVault(t)
+	for _, args := range [][3]string{{"", "user", "pw"}, {"github", "", "pw"}, {"github", "user", ""}} {
+		if err := v.Add(args[0], args[1], args[2]); !errors.Is(err, ErrEmpty) {
+			t.Errorf("Add(%q, %q, %q) = %v, want ErrEmpty", args[0], args[1], args[2], err)
+		}
+	}
+}

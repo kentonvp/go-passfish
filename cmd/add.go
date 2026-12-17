@@ -57,7 +57,9 @@ var addCmd = &cobra.Command{
 			}
 		}
 		if password == "" {
-			password = vault.GeneratePassword(passwordLength)
+			if password, err = vault.GeneratePassword(passwordLength); err != nil {
+				return err
+			}
 		}
 
 		err = v.Add(login, username, password)
