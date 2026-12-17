@@ -5,8 +5,7 @@ import (
 	"fmt"
 	"log"
 	"passfish/internal/clipboard"
-	"passfish/internal/models"
-	"passfish/internal/stringutils"
+	"passfish/internal/vault"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -16,14 +15,12 @@ var goCmd = &cobra.Command{
 	Use:   "go",
 	Short: "Get a login",
 	Run: func(cmd *cobra.Command, args []string) {
-		db, err := openDatabase()
+		v, err := openVault()
 		if err != nil {
 			log.Fatal(err)
 		}
-		defer db.Close()
+		defer v.Close()
 
-		// Request login
-		var cred *models.Credentials
 		var login string = ""
 		for {
 			if login == "" {
@@ -33,13 +30,13 @@ var goCmd = &cobra.Command{
 				}
 			}
 
-			if cred, err = db.GetCredentials(login); err != nil {
-				log.Println("❌", errors.Join(err, fmt.Errorf("could not find login \"%s\"", login)))
-				titles, err := db.GetTitles()
+			_, err = v.Find(login)
+			if errors.Is(err, vault.ErrNotFound) {
+				log.Printf("❌ could not find login \"%s\"\n", login)
+				matches, err := v.Search(login, 3)
 				if err != nil {
 					log.Fatal(err)
 				}
-				matches := stringutils.FindTopMatches(titles, login, 3)
 				log.Printf("Did you mean %s, or %s\n",
 					strings.Join(matches[0:len(matches)-1], ", "),
 					matches[len(matches)-1])
@@ -48,21 +45,22 @@ var goCmd = &cobra.Command{
 				login = ""
 				continue
 			}
-
-			key, err := unlockVault(db)
 			if err != nil {
 				log.Fatal(err)
 			}
 
-			password, err := cred.DecryptPassword(key)
+			if err := unlockVault(v); err != nil {
+				log.Fatal(err)
+			}
+
+			found, password, err := v.Reveal(login)
 			if err != nil {
 				log.Fatalf("❌ Could not decrypt %q: %v", login, err)
 			}
 
 			clipboard.Copy(password)
-			fmt.Printf("Username %s\n", cred.Base.Username)
+			fmt.Printf("Username %s\n", found.Username)
 			fmt.Printf("Copied 🔑\n")
-			db.MarkAccessed(login)
 			break
 		}
 	},

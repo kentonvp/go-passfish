@@ -10,7 +10,7 @@ import (
 	"log"
 	"os"
 	"passfish/internal/config"
-	"passfish/internal/database"
+	"passfish/internal/vault"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
@@ -67,10 +67,10 @@ func loadConfig() (*config.Config, error) {
 	return cfg, nil
 }
 
-func openDatabase() (*database.Db, error) {
+func openVault() (*vault.Vault, error) {
 	cfg, err := loadConfig()
 	if err != nil {
 		return nil, err
 	}
-	return database.New(cfg.DbPath)
+	return vault.Open(cfg.DbPath)
 }
