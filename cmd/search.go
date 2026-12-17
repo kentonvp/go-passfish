@@ -1,48 +1,36 @@
 package cmd
 
 import (
-	"fmt"
-	"log"
-	"os"
+	"passfish/internal/ui"
+	"strconv"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 )
 
 var searchCmd = &cobra.Command{
-	Use:   "search",
+	Use:   "search <terms>",
 	Short: "Search for a login",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if len(args) == 0 {
-			log.Println("🔎 No search terms provided.")
-			os.Exit(0)
+			ui.Hint("No search terms given")
+			return nil
 		}
 
 		v, err := openVault()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer v.Close()
 
-		// if more than 1 arguments then join them
-		// and search for the joined string
-		var search string
-		if len(args) > 1 {
-			search = strings.Join(args, " ")
-		} else {
-			search = args[0]
-		}
-
-		start := time.Now()
-		top, err := v.Search(search, 5)
+		top, err := v.Search(strings.Join(args, " "), 5)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
-		fmt.Printf("🔎 Top Matches (%s)\n", time.Since(start))
-		for i, w := range top {
-			fmt.Printf("%d | %s\n", i+1, w)
+		for i, title := range top {
+			ui.Info("%s %s", ui.Faint(strconv.Itoa(i+1)), title)
 		}
+		return nil
 	},
 }
 

@@ -3,64 +3,60 @@ package cmd
 import (
 	"errors"
 	"fmt"
-	"log"
-	"passfish/internal/vault"
+	"passfish/internal/ui"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
 
 var removeCmd = &cobra.Command{
-	Use:   "remove",
+	Use:   "remove [login]",
 	Short: "Remove a login",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		v, err := openVault()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer v.Close()
 
-		toRemove, err := cmd.Flags().GetString("login")
+		filter, err := cmd.Flags().GetString("login")
 		if err != nil {
-			log.Fatal(err)
+			return err
+		}
+		if filter == "" {
+			filter = strings.Join(args, " ")
 		}
 
 		logins, err := v.Logins()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		if len(logins) == 0 {
-			log.Println("❌", errors.New("no logins to remove"))
-			return
+			return errors.New("no logins to remove")
 		}
 
-		for {
-			if toRemove == "" {
-				toRemove, err = readStringInput("Enter the login to remove: ")
-				if err != nil {
-					log.Fatal(err)
-				}
-			}
+		title, err := ui.Pick("Remove which login?", loginRows(logins), filter)
+		if err != nil {
+			return err
+		}
 
-			err := v.Remove(toRemove)
-			if errors.Is(err, vault.ErrNotFound) {
-				log.Printf("❌ could not find login \"%s\"\n", toRemove)
-				matches, err := v.Search(toRemove, 3)
-				if err != nil {
-					log.Fatal(err)
-				}
-				log.Printf("Did you mean [%s]\n", strings.Join(matches, ", "))
-
-				// Reset to trigger user input again.
-				toRemove = ""
-				continue
-			}
+		// Piped input never confirms, so scripts keep working as before.
+		if ui.InputIsTerminal() {
+			confirmed, err := ui.Confirm(fmt.Sprintf("Remove %s?", title))
 			if err != nil {
-				log.Fatalf("❌ Could not remove %q: %v", toRemove, err)
+				return err
 			}
-			fmt.Printf("🗑️ Removed %s\n", toRemove)
-			return
+			if !confirmed {
+				ui.Hint("Kept %s", title)
+				return nil
+			}
 		}
+
+		if err := v.Remove(title); err != nil {
+			return fmt.Errorf("could not remove %q: %w", title, err)
+		}
+		ui.Success("Removed %s", ui.Bold(title))
+		return nil
 	},
 }
 

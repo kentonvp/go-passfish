@@ -74,6 +74,23 @@ func TestAddStoresPasswordEncrypted(t *testing.T) {
 	}
 }
 
+func TestAddRejectsDuplicateTitle(t *testing.T) {
+	v := newUnlockedVault(t)
+	addLogin(t, v, "github")
+
+	if err := v.Add("github", "someone-else", "other-password"); !errors.Is(err, ErrExists) {
+		t.Fatalf("Add() of an existing title = %v, want ErrExists", err)
+	}
+
+	login, password, err := v.Reveal("github")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if login.Username != "user-github" || password != "password-github" {
+		t.Errorf("existing login changed to %+v / %q", login, password)
+	}
+}
+
 func TestRevealRecordsAccess(t *testing.T) {
 	v := newUnlockedVault(t)
 	addLogin(t, v, "github")
@@ -165,5 +182,14 @@ func TestSearchRanksClosestFirst(t *testing.T) {
 	}
 	if want := []string{"github", "gitlab"}; !slices.Equal(matches, want) {
 		t.Errorf("Search() = %v, want %v", matches, want)
+	}
+}
+
+func TestAddRejectsEmptyValues(t *testing.T) {
+	v := newUnlockedVault(t)
+	for _, args := range [][3]string{{"", "user", "pw"}, {"github", "", "pw"}, {"github", "user", ""}} {
+		if err := v.Add(args[0], args[1], args[2]); !errors.Is(err, ErrEmpty) {
+			t.Errorf("Add(%q, %q, %q) = %v, want ErrEmpty", args[0], args[1], args[2], err)
+		}
 	}
 }

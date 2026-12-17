@@ -72,8 +72,8 @@ func TestInitializeTwiceFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := v.Initialize("another passphrase"); err == nil {
-		t.Error("second Initialize succeeded, want an error")
+	if err := v.Initialize("another passphrase"); !errors.Is(err, ErrAlreadyInitialized) {
+		t.Errorf("second Initialize() = %v, want ErrAlreadyInitialized", err)
 	}
 }
 
@@ -104,6 +104,8 @@ func TestValidatePassphrase(t *testing.T) {
 		{"", ErrPassphraseTooShort},
 		{"1234567", ErrPassphraseTooShort},
 		{"12345678", nil},
+		{"ééééééé", ErrPassphraseTooShort}, // 7 characters, 14 bytes
+		{"éééééééé", nil},
 	}
 	for _, tt := range tests {
 		if got := ValidatePassphrase(tt.passphrase); !errors.Is(got, tt.want) {
@@ -122,7 +124,16 @@ func TestValidateRequired(t *testing.T) {
 }
 
 func TestGeneratePasswordLength(t *testing.T) {
-	if got := len(GeneratePassword(24)); got != 24 {
-		t.Errorf("len(GeneratePassword(24)) = %d, want 24", got)
+	password, err := GeneratePassword(24)
+	if err != nil || len(password) != 24 {
+		t.Errorf("GeneratePassword(24) = %q, %v, want 24 characters", password, err)
+	}
+}
+
+func TestGeneratePasswordRejectsNonPositiveLength(t *testing.T) {
+	for _, length := range []int{0, -5} {
+		if _, err := GeneratePassword(length); !errors.Is(err, ErrInvalidLength) {
+			t.Errorf("GeneratePassword(%d) error = %v, want ErrInvalidLength", length, err)
+		}
 	}
 }

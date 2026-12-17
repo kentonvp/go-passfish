@@ -59,6 +59,18 @@ func (v *Vault) Add(title, username, password string) error {
 	if v.key == nil {
 		return ErrLocked
 	}
+	for _, value := range []string{title, username, password} {
+		if err := ValidateRequired(value); err != nil {
+			return err
+		}
+	}
+	_, err := v.lookup(title)
+	if err == nil {
+		return ErrExists
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return err
+	}
 	return v.db.InsertCredentials(models.BaseCredentials{
 		Title:    title,
 		Username: username,

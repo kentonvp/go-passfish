@@ -2,11 +2,10 @@ package cmd
 
 import (
 	"errors"
-	"fmt"
 	"io/fs"
-	"log"
 	"os"
 	"passfish/internal/config"
+	"passfish/internal/ui"
 	"passfish/internal/vault"
 	"path/filepath"
 
@@ -16,38 +15,43 @@ import (
 var initCmd = &cobra.Command{
 	Use:   "init",
 	Short: "Initialize the password manager",
-	Run: func(cmd *cobra.Command, args []string) {
+	RunE: func(cmd *cobra.Command, args []string) error {
 		if err := createConfigIfMissing(); err != nil {
-			log.Fatal(err)
+			return err
 		}
 
 		cfg, err := loadConfig()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 
 		v, err := vault.Open(cfg.DbPath)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer v.Close()
 
 		initialized, err := v.Initialized()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		if initialized {
-			fmt.Println("passfish is already initialized.")
+			ui.Info("passfish is already initialized.")
 		} else {
-			if err := initPassphrase(v); err != nil {
-				log.Fatal(err)
+			passphrase, err := ui.NewSecret("Passphrase", vault.ValidatePassphrase)
+			if err != nil {
+				return err
 			}
-			fmt.Println("✅ Passphrase set.")
+			if err := v.Initialize(passphrase); err != nil {
+				return err
+			}
+			ui.Success("Passphrase set")
 		}
 
 		if cfg.LegacyPassphrase != "" {
-			fmt.Printf("⚠️  %s still holds dbPassphrase in plain text. passfish no longer reads it, so delete that line.\n", cfgFile)
+			ui.Warn("%s still holds dbPassphrase in plain text. passfish no longer reads it, so delete that line.", cfgFile)
 		}
+		return nil
 	},
 }
 
@@ -73,39 +77,6 @@ func createConfigIfMissing() error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("Created config file %s using database %s\n", cfgPath, dbPath)
+	ui.Success("Created config %s %s", cfgPath, ui.Faint("· database "+dbPath))
 	return nil
-}
-
-func initPassphrase(v *vault.Vault) error {
-	passphrase, err := promptNewPassphrase()
-	if err != nil {
-		return err
-	}
-	return v.Initialize(passphrase)
-}
-
-func promptNewPassphrase() (string, error) {
-	for {
-		passphrase, err := readPasswordInput("Insert a passphrase, this should be *extra* secret: ")
-		fmt.Println()
-		if err != nil {
-			return "", err
-		}
-		if vault.ValidatePassphrase(passphrase) != nil {
-			fmt.Println("Come on... Your passphrase must be at LEAST 8 characters long.")
-			continue
-		}
-
-		confirmation, err := readPasswordInput("Confirm the passphrase: ")
-		fmt.Println()
-		if err != nil {
-			return "", err
-		}
-		if passphrase != confirmation {
-			fmt.Println("❌ Passphrases do not match, try again.")
-			continue
-		}
-		return passphrase, nil
-	}
 }

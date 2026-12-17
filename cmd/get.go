@@ -1,68 +1,52 @@
 package cmd
 
 import (
-	"errors"
 	"fmt"
-	"log"
 	"passfish/internal/clipboard"
-	"passfish/internal/vault"
+	"passfish/internal/ui"
 	"strings"
 
 	"github.com/spf13/cobra"
 )
 
+var errNoLogins = fmt.Errorf("no logins yet. Add one with `%s add`", AppName)
+
 var goCmd = &cobra.Command{
-	Use:   "go",
-	Short: "Get a login",
-	Run: func(cmd *cobra.Command, args []string) {
+	Use:   "go [login]",
+	Short: "Copy a login's password",
+	RunE: func(cmd *cobra.Command, args []string) error {
 		v, err := openVault()
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		defer v.Close()
 
-		var login string = ""
-		for {
-			if login == "" {
-				login, err = readStringInput("Enter the login to copy: ")
-				if err != nil {
-					log.Fatal(err)
-				}
-			}
-
-			_, err = v.Find(login)
-			if errors.Is(err, vault.ErrNotFound) {
-				log.Printf("❌ could not find login \"%s\"\n", login)
-				matches, err := v.Search(login, 3)
-				if err != nil {
-					log.Fatal(err)
-				}
-				log.Printf("Did you mean %s, or %s\n",
-					strings.Join(matches[0:len(matches)-1], ", "),
-					matches[len(matches)-1])
-
-				// Reset to trigger user prompt again
-				login = ""
-				continue
-			}
-			if err != nil {
-				log.Fatal(err)
-			}
-
-			if err := unlockVault(v); err != nil {
-				log.Fatal(err)
-			}
-
-			found, password, err := v.Reveal(login)
-			if err != nil {
-				log.Fatalf("❌ Could not decrypt %q: %v", login, err)
-			}
-
-			clipboard.Copy(password)
-			fmt.Printf("Username %s\n", found.Username)
-			fmt.Printf("Copied 🔑\n")
-			break
+		logins, err := v.Logins()
+		if err != nil {
+			return err
 		}
+		if len(logins) == 0 {
+			return errNoLogins
+		}
+
+		title, err := ui.Pick("Copy which login?", loginRows(logins), strings.Join(args, " "))
+		if err != nil {
+			return err
+		}
+
+		if err := unlockVault(v); err != nil {
+			return err
+		}
+
+		login, password, err := v.Reveal(title)
+		if err != nil {
+			return err
+		}
+		if err := clipboard.Copy(password); err != nil {
+			return fmt.Errorf("couldn't copy the password to the clipboard: %w", err)
+		}
+		ui.Success("Copied %s %s", ui.Bold(login.Title), ui.Faint("· user "+login.Username))
+		return nil
 	},
 }
 
