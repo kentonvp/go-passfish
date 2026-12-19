@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"passfish/internal/clipboard"
 	"passfish/internal/config"
 	"passfish/internal/database"
 	"passfish/internal/models"
@@ -16,13 +17,31 @@ import (
 // can observe output and exit status from code paths that call log.Fatal.
 const cliArgsEnv = "PASSFISH_TEST_CLI_ARGS"
 
+// clipboardEnv redirects the CLI subprocess's clipboard so tests never touch
+// the developer's: a file path receives the copied text, clipboardBroken makes
+// every copy fail.
+const (
+	clipboardEnv    = "PASSFISH_TEST_CLIPBOARD"
+	clipboardBroken = "broken"
+)
+
 func TestMain(m *testing.M) {
 	if args, ok := os.LookupEnv(cliArgsEnv); ok {
+		clipboard.Write = fakeClipboardWrite(os.Getenv(clipboardEnv))
 		rootCmd.SetArgs(strings.Split(args, "\n"))
 		Execute()
 		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+func fakeClipboardWrite(target string) func(string) error {
+	return func(text string) error {
+		if target == "" || target == clipboardBroken {
+			return errors.New("clipboard unavailable")
+		}
+		return os.WriteFile(target, []byte(text), 0o600)
+	}
 }
 
 type cliResult struct {
