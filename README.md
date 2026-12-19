@@ -101,8 +101,9 @@ What it doesn't protect:
 
 ## Platform support
 
-Everything works on any platform Go and SQLite support, except copying to the
-clipboard, which shells out to `pbcopy` and so works only on macOS for now.
+Everything works on any platform Go and SQLite support. Copying to the
+clipboard uses the system clipboard tool: `pbcopy` on macOS, `xclip`, `xsel` or
+`wl-copy` on Linux, and the Win32 clipboard on Windows.
 
 ## Development
 
@@ -128,7 +129,7 @@ every push and pull request to `main`.
 ## Roadmap
 
 - [ ] Password strength checker
-- [ ] Clipboard support beyond macOS, and clearing after a timeout
+- [ ] Clear the clipboard after a timeout
 - [ ] Update an existing login (add currently refuses duplicates)
 - [ ] Prebuilt release binaries
 - [ ] Encrypt login names and usernames

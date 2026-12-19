@@ -1,13 +1,14 @@
 package clipboard
 
 import (
-	"os/exec"
-	"strings"
+	atotto "github.com/atotto/clipboard"
 )
 
-// Copy copies the given text to the clipboard. It uses the pbcopy command on macOS.
+// Write is the backend Copy uses; tests replace it so they never touch the
+// real clipboard.
+var Write = atotto.WriteAll
+
+// Copy copies the given text to the clipboard.
 func Copy(text string) error {
-	copyCmd := exec.Command("pbcopy")
-	copyCmd.Stdin = strings.NewReader(text)
-	return copyCmd.Run()
+	return Write(text)
 }

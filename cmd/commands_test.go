@@ -60,17 +60,12 @@ func newInitializedTestVault(t *testing.T, logins ...seededLogin) (string, strin
 	return cfgPath, dbPath
 }
 
-// fakeClipboard puts a stand-in pbcopy first on PATH so tests never touch the
-// developer's clipboard. The returned function reads what the CLI copied.
+// fakeClipboard points the CLI subprocess at a file instead of the system
+// clipboard. The returned function reads what the CLI copied.
 func fakeClipboard(t *testing.T) func() string {
 	t.Helper()
-	dir := t.TempDir()
-	clip := filepath.Join(dir, "clipboard")
-	script := "#!/bin/sh\nexec /bin/cat > '" + clip + "'\n"
-	if err := os.WriteFile(filepath.Join(dir, "pbcopy"), []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
+	clip := filepath.Join(t.TempDir(), "clipboard")
+	t.Setenv(clipboardEnv, clip)
 	return func() string {
 		t.Helper()
 		data, err := os.ReadFile(clip)
@@ -81,9 +76,10 @@ func fakeClipboard(t *testing.T) func() string {
 	}
 }
 
-// brokenClipboard hides pbcopy from the CLI, so every copy fails.
+// brokenClipboard makes every copy in the CLI subprocess fail.
 func brokenClipboard(t *testing.T) {
-	t.Setenv("PATH", t.TempDir())
+	t.Helper()
+	t.Setenv(clipboardEnv, clipboardBroken)
 }
 
 // withoutPassphraseEnv unsets PASSFISH_PASSPHRASE for one test, so the CLI
